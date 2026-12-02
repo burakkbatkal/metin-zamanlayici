@@ -1,6 +1,6 @@
 {
   "name": "metin-zamanlayici",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "private": true,
   "description": "Metin Zamanlayıcı Windows masaüstü uygulaması",
   "author": "Burak",
@@ -42,8 +42,18 @@
     },
     "win": {
       "target": [
-        { "target": "nsis", "arch": ["x64"] },
-        { "target": "portable", "arch": ["x64"] }
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
       ],
       "icon": "assets/icon.ico"
     },
@@ -61,6 +71,19 @@
     },
     "portable": {
       "artifactName": "MetinZamanlayici-Portable-${version}.${ext}"
-    }
+    },
+    "extraResources": [
+      {
+        "from": "assets",
+        "to": "assets",
+        "filter": [
+          "icon.png",
+          "icon.ico",
+          "tray-16.png",
+          "tray-32.png",
+          "tray-48.png"
+        ]
+      }
+    ]
   }
 }
