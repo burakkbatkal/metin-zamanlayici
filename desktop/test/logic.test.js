@@ -101,7 +101,7 @@ test('compact css hides chrome and keeps the channel grid', () => {
   assert.match(css, /#next/);
   assert.match(css, /\.at/);
   assert.match(css, /\.row \{ display:\s*none/);
-  assert.match(css, /font-size: 32px/);
+  assert.match(css, /--mz-count-size: 32px/);
   assert.match(css, /#fff6d8/);
   const mini = cssFor('frameless');
   assert.match(mini, /mz-strip/);
@@ -116,7 +116,8 @@ test('compact css hides chrome and keeps the channel grid', () => {
 test('update notification text is the Turkish restart line', () => {
   assert.equal(logic.UPDATE_NOTIFICATION, 'Yeni sürüm hazır, yeniden başlat');
   const updater = fs.readFileSync(path.join(__dirname, '..', 'src', 'updater.js'), 'utf8');
-  assert.match(updater, /crossOriginHeaders/);
+  assert.match(updater, /updater\.log/);
+  assert.match(updater, /runStartup/);
   assert.match(updater, /autoInstallOnAppQuit\s*=\s*true/);
   assert.match(updater, /UPDATE_NOTIFICATION/);
   assert.match(updater, /quitAndInstall\(true,\s*true\)/);
@@ -131,7 +132,7 @@ test('release workflow publishes latest.yml with the Actions token', () => {
   assert.match(workflow, /latest\.yml/);
   assert.match(workflow, /--publish always/);
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '1.3.0');
+  assert.equal(pkg.version, '1.4.0');
   assert.equal(pkg.build.publish.provider, 'github');
   assert.equal(pkg.build.publish.owner, 'burakkbatkal');
   assert.equal(pkg.build.publish.repo, 'metin-zamanlayici');
@@ -160,4 +161,52 @@ test('view modes stay addressable and the shell has no global shortcuts', () => 
     assert.match(preload, new RegExp(label));
   }
   assert.match(main, /Tıklama geçişini kapat/);
+});
+
+test('launcher download status is Turkish with percent, MB and speed', () => {
+  const status = logic.downloadStatus('1.4.0', {
+    percent: 42.7,
+    transferred: 52.3 * 1024 * 1024,
+    total: 116.2 * 1024 * 1024,
+    bytesPerSecond: 4.1 * 1024 * 1024
+  });
+  assert.equal(status.stage, 'downloading');
+  assert.equal(status.text, 'Yeni sürüm indiriliyor (1.4.0)');
+  assert.equal(status.detail, '%42  ·  52,3 / 116,2 MB  ·  4,1 MB/sn');
+  assert.equal(Math.round(status.percent), 43);
+});
+
+test('launcher download status copes with missing numbers', () => {
+  const status = logic.downloadStatus('1.4.0', { transferred: 1024 * 1024, total: 4 * 1024 * 1024 });
+  assert.equal(status.percent, 25);
+  assert.equal(status.detail, '%25  ·  1,0 / 4,0 MB');
+  assert.equal(logic.downloadStatus('1.4.0', null).percent, 0);
+  assert.equal(logic.formatSpeed(512 * 1024), '512 KB/sn');
+  assert.equal(logic.formatSpeed(0), '');
+});
+
+test('launcher texts and timeouts match the patcher spec', () => {
+  assert.equal(logic.LAUNCHER_TEXT.checking, 'Güncellemeler kontrol ediliyor…');
+  assert.equal(logic.LAUNCHER_TEXT.uptodate, 'Güncel');
+  assert.equal(logic.LAUNCHER_TEXT.installing, 'Kuruluyor…');
+  assert.equal(logic.LAUNCHER_TEXT.failed, 'Güncelleme kontrol edilemedi');
+  assert.equal(logic.LAUNCHER_CHECK_TIMEOUT_MS, 10000);
+});
+
+test('launcher files exist and the page has no keyboard handlers', () => {
+  const dir = path.join(__dirname, '..', 'src');
+  const html = fs.readFileSync(path.join(dir, 'launcher.html'), 'utf8');
+  assert.ok(fs.existsSync(path.join(dir, 'launcher-preload.js')));
+  assert.ok(html.includes('Metin Zamanlayıcı'));
+  assert.ok(!/key(down|up|press)/i.test(html));
+  assert.ok(!html.includes('<script src'));
+});
+
+test('strip time box is larger and high contrast, driven by variables', () => {
+  for (const mode of ['compact', 'frameless']) {
+    const css = cssFor(mode);
+    assert.match(css, /--mz-time-size:\s*21px/);
+    assert.match(css, /--mz-time-weight:\s*900/);
+    assert.match(css, /input\[type="time"\][^}]*font-size:\s*var\(--mz-time-size\)/);
+  }
 });
