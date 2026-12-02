@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<title>Metin Sırası</title>
+<style>
+  :root { --c1: #5ab8ff; --c2: #ff6b6b; --c3: #5fd38a; --c4: #c08cff; --gold: #f3d48a; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: transparent; overflow: hidden; user-select: none; cursor: default; }
+  #panel {
+    position: fixed; top: 0; left: 0; right: 0;
+    padding: 0 6px 5px;
+    background: rgba(12, 9, 7, 0.5);
+    border: 1px solid rgba(243, 212, 138, 0.4);
+    border-radius: 8px;
+    color: #fff6d8;
+    font: 700 13px/1.2 "Segoe UI", "Alegreya Sans", sans-serif;
+    overflow: hidden;
+  }
+  .handle {
+    position: relative; height: 18px; margin: 0 -6px 2px;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(243, 212, 138, 0.14); cursor: move;
+  }
+  .handle:hover { background: rgba(243, 212, 138, 0.28); }
+  .title { font-size: 10px; font-weight: 800; letter-spacing: .16em; color: rgba(243, 212, 138, 0.95); }
+  #x {
+    position: absolute; top: 1px; right: 3px; width: 16px; height: 16px; padding: 0;
+    border: 1px solid rgba(243, 212, 138, 0.55); border-radius: 4px;
+    background: rgba(0, 0, 0, 0.45); color: #fff6d8;
+    font: 700 13px/13px "Segoe UI", sans-serif; cursor: pointer;
+  }
+  #x:hover { background: #8a2e2e; border-color: #ffb0a0; color: #fff; }
+  .cols, .row {
+    display: grid; grid-template-columns: 36px 1fr auto; align-items: center; column-gap: 8px;
+  }
+  .cols {
+    padding: 0 4px 0 7px; font-size: 9px; font-weight: 600; letter-spacing: .06em;
+    color: rgba(239, 230, 210, 0.5); text-transform: lowercase;
+  }
+  .cols span:nth-child(3) { text-align: right; }
+  #list { margin-top: 1px; }
+  .row {
+    position: relative; height: 23px; padding: 0 4px; margin-top: 1px;
+    border-radius: 5px; border-left: 3px solid var(--cc);
+  }
+  .row b {
+    text-align: center; font-size: 11px; font-weight: 800; color: #120f0c;
+    background: var(--cc); border-radius: 3px; padding: 0 2px;
+  }
+  .rem {
+    display: flex; align-items: center; gap: 6px; min-width: 0;
+    font-size: 19px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--cc);
+    text-shadow: 0 0 8px color-mix(in srgb, var(--cc) 55%, transparent), 0 1px 2px #000;
+  }
+  .at {
+    font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums;
+    color: rgba(239, 230, 210, 0.78); text-shadow: 0 1px 2px #000; text-align: right;
+  }
+  .next {
+    flex: 0 0 auto; font-size: 8px; font-weight: 800; letter-spacing: .08em; line-height: 1;
+    padding: 2px 4px; border-radius: 3px; color: #120f0c; background: var(--gold);
+    text-shadow: none; box-shadow: 0 0 7px rgba(243, 212, 138, 0.85);
+    animation: glow 1.4s ease-in-out infinite alternate;
+  }
+  @keyframes glow {
+    from { box-shadow: 0 0 3px rgba(243, 212, 138, 0.5); }
+    to { box-shadow: 0 0 10px rgba(243, 212, 138, 1); }
+  }
+  .row.empty { opacity: .45; }
+  .row.soon { background: color-mix(in srgb, var(--cc) 20%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--cc) 70%, transparent); }
+  .row.urgent { background: color-mix(in srgb, var(--cc) 28%, transparent); animation: pulse .8s ease-in-out infinite alternate; }
+  @keyframes pulse {
+    from { box-shadow: 0 0 0 1px var(--cc), 0 0 6px color-mix(in srgb, var(--cc) 40%, transparent); }
+    to { box-shadow: 0 0 0 2px var(--cc), 0 0 16px color-mix(in srgb, var(--cc) 80%, transparent); }
+  }
+</style>
+</head>
+<body>
+<div id="panel">
+  <div class="handle" id="handle" title="Sürükle">
+    <span class="title">METİN SIRASI</span>
+    <button id="x" type="button" title="Paneli kapat" aria-label="Paneli kapat">&times;</button>
+  </div>
+  <div class="cols"><span>kanal</span><span>kalan</span><span>çıkış saati</span></div>
+  <div id="list"></div>
+</div>
+<script>
+  const $ = id => document.getElementById(id);
+  const api = window.mzPanel;
+  function render(rows) {
+    const list = $('list');
+    const nodes = (Array.isArray(rows) ? rows : []).map((row, index) => {
+      const el = document.createElement('div');
+      const empty = row.secs == null;
+      el.className = 'row' + (row.state ? ' ' + row.state : '') + (empty ? ' empty' : '');
+      el.style.setProperty('--cc', 'var(--c' + row.c + ')');
+      const tag = document.createElement('b');
+      tag.textContent = 'CH' + row.c;
+      const rem = document.createElement('span');
+      rem.className = 'rem';
+      if (index === 0 && !empty) {
+        const next = document.createElement('i');
+        next.className = 'next';
+        next.textContent = 'SIRADAKİ';
+        next.style.fontStyle = 'normal';
+        rem.appendChild(next);
+      }
+      const num = document.createElement('span');
+      num.textContent = row.rem;
+      rem.appendChild(num);
+      const at = document.createElement('span');
+      at.className = 'at';
+      at.textContent = row.at || '';
+      el.append(tag, rem, at);
+      return el;
+    });
+    list.replaceChildren(...nodes);
+  }
+  api.onRows(render);
+  const handle = $('handle');
+  handle.addEventListener('mouseenter', () => api.hover(true));
+  handle.addEventListener('mouseleave', () => api.hover(false));
+  handle.addEventListener('mousedown', event => {
+    if (event.button !== 0 || event.target.closest('#x')) return;
+    event.preventDefault();
+    api.drag('start');
+    const stop = () => {
+      window.removeEventListener('mouseup', stop, true);
+      window.removeEventListener('blur', stop, true);
+      api.drag('end');
+    };
+    window.addEventListener('mouseup', stop, true);
+    window.addEventListener('blur', stop, true);
+  });
+  $('x').addEventListener('click', event => { event.stopPropagation(); api.close(); });
+  if (typeof ResizeObserver === 'function') {
+    new ResizeObserver(() => api.fit(Math.ceil($('panel').getBoundingClientRect().bottom + 2))).observe($('panel'));
+  }
+  api.ready();
+</script>
+</body>
+</html>

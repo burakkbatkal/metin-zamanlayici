@@ -35,11 +35,15 @@ if (!gotLock) {
   let saveTimer = null;
   let modeQueue = Promise.resolve();
   let typing = false;
-  let miniHover = false;
-  let miniDrag = null;
+  let panelWin = null;
+  let panelHover = false;
+  let panelDrag = null;
+  let lastRows = [];
 
   const statePath = () => path.join(app.getPath('userData'), 'window-state.json');
-  const iconFile = () => path.join(__dirname, '..', 'assets', 'icon.png');
+  // Packaged: Resources/assets (extraResources). Development: desktop/assets.
+  const assetFile = name => logic.assetFile(process.resourcesPath, app.isPackaged, __dirname, name);
+  const iconFile = () => assetFile('icon.png');
 
   function loadState() {
     try {
@@ -80,9 +84,6 @@ if (!gotLock) {
   function computeBounds(snap) {
     const area = targetWorkArea();
     const saved = state.bounds[state.mode];
-    if (state.mode === 'mini') {
-      return logic.miniBounds(area, saved, workAreas(), !!snap);
-    }
     if (isStripMode(state.mode)) {
       // Keeps the player's own position; snaps to the top-right only on request.
       return logic.stripBounds(area, saved, workAreas(), !!snap);
@@ -92,7 +93,6 @@ if (!gotLock) {
   }
 
   function windowMinSize() {
-    if (state.mode === 'mini') return [160, 60];
     if (isStripMode(state.mode)) return [640, 80];
     return [360, 240];
   }
@@ -105,7 +105,8 @@ if (!gotLock) {
       opacity: logic.modeOpacity(state),
       alwaysOnTop: state.alwaysOnTop,
       clickThrough: logic.wantsClickThrough(state),
-      barCollapsed: !!state.barCollapsed
+      barCollapsed: !!state.barCollapsed,
+      panelOpen: !!state.panelOpen
     };
   }
 
@@ -138,10 +139,9 @@ if (!gotLock) {
     mainWindow.autoHideMenuBar = state.mode !== 'normal';
   }
 
-  /** Click-through: forward:true keeps mouse-move events flowing so the mini handle can wake the window. */
   function applyMouse() {
     if (!mainWindow || mainWindow.isDestroyed()) return;
-    mainWindow.setIgnoreMouseEvents(logic.ignoreMouse(state, miniHover, !!miniDrag), { forward: true });
+    mainWindow.setIgnoreMouseEvents(logic.wantsClickThrough(state), { forward: true });
   }
 
   function rememberBounds() {
@@ -156,18 +156,11 @@ if (!gotLock) {
   function createWindow() {
     const framed = !logic.isFramelessMode(state.mode);
     const kind = logic.windowKind(state.mode);
-    const mini = kind === 'mini';
     const win = new BrowserWindow({
       show: false,
       frame: framed,
-      // Mini sıra: truly see-through, no shadow, off the taskbar, never steals focus from the game.
-      transparent: mini,
-      hasShadow: !mini,
-      resizable: !mini,
-      skipTaskbar: mini,
-      focusable: !mini,
-      thickFrame: !mini,
-      backgroundColor: mini ? '#00000000' : '#0b0907',
+      thickFrame: true,
+      backgroundColor: '#0b0907',
       title: logic.APP_TITLE,
       icon: iconFile(),
       autoHideMenuBar: state.mode !== 'normal',
@@ -195,6 +188,11 @@ if (!gotLock) {
         saveState();
       }
     });
+    win.on('closed', () => {
+      // Closing the main window ends the app, so the panel goes with it
+      // (a window swap for a different view is not a close).
+      if (win === mainWindow && !recreating) closePanelWindow();
+    });
     win.webContents.on('did-start-navigation', () => { typing = false; });
     win.on('blur', () => { typing = false; });
     win.webContents.on('before-input-event', (event, input) => {
@@ -214,9 +212,6 @@ if (!gotLock) {
         unlockPage(win);
       }
       sendChrome();
-    });
-    win.webContents.on('page-title-updated', (_event, title) => {
-      if (tray && title) tray.setToolTip(title);
     });
     win.webContents.setWindowOpenHandler(({ url }) => {
       shell.openExternal(url);
@@ -344,10 +339,15 @@ if (!gotLock) {
       reloadFromUser();
       return true;
     }
-    // 0-3 switch the view, only while the window has focus and nothing is being typed.
-    const shortcut = logic.digitShortcut(input, typing);
-    if (shortcut) {
-      if (shortcut.id !== state.mode) setMode(shortcut.id, { reveal: 'focus' });
+    // 0-3 switch the view, 4 turns the Sıra paneli on or off. Only while the window
+    // has focus and nothing is being typed.
+    const action = logic.digitAction(input, typing);
+    if (action && action.kind === 'panel') {
+      togglePanelOpen();
+      return true;
+    }
+    if (action && action.kind === 'mode') {
+      if (action.mode.id !== state.mode) setMode(action.mode.id, { reveal: 'focus' });
       return true;
     }
     return false;
@@ -390,8 +390,6 @@ if (!gotLock) {
   async function applyMode(mode, opts) {
     const entering = state.mode !== mode;
     rememberBounds();
-    miniHover = false;
-    miniDrag = null;
     state.mode = mode;
     const stripEnter = entering && isStripMode(mode);
     if (entering) {
@@ -434,19 +432,8 @@ if (!gotLock) {
   }
 
   function toggleClickThrough() {
-    if (state.mode === 'mini') {
-      state.miniClickThrough = state.miniClickThrough === false;
-      applyMouse();
-      saveState();
-      notify(state.miniClickThrough
-        ? 'Tıklama geçirsin açık. Sürükleme tutamağına gelince tıklanabilir'
-        : 'Tıklama geçirsin kapalı');
-      sendChrome();
-      updateMenus();
-      return;
-    }
     if (state.mode !== 'transparent') {
-      notify('Tıklama geçişi yalnızca Yarı saydam ve Mini sıra görünümünde');
+      notify('Tıklama geçişi yalnızca Yarı saydam görünümde');
       return;
     }
     state.clickThrough = !state.clickThrough;
@@ -459,30 +446,157 @@ if (!gotLock) {
     updateMenus();
   }
 
-  function startMiniDrag() {
-    if (state.mode !== 'mini' || !mainWindow || mainWindow.isDestroyed()) return;
-    stopMiniDrag(false);
+  // ---- Sıra paneli: a second small window; the main window keeps its view and controls ----
+
+  function applyPanelMouse() {
+    if (!panelWin || panelWin.isDestroyed()) return;
+    panelWin.setIgnoreMouseEvents(logic.panelIgnoreMouse(state, panelHover, !!panelDrag), { forward: true });
+  }
+
+  function panelArea() {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      const box = mainWindow.getBounds();
+      return screen.getDisplayNearestPoint({ x: box.x + 20, y: box.y + 20 }).workArea;
+    }
+    return screen.getPrimaryDisplay().workArea;
+  }
+
+  function createPanelWindow() {
+    if (panelWin && !panelWin.isDestroyed()) return;
+    const bounds = logic.panelBounds(panelArea(), state.bounds.panel, workAreas(), false);
+    const win = new BrowserWindow({
+      ...bounds,
+      show: false,
+      frame: false,
+      transparent: true,
+      hasShadow: false,
+      resizable: false,
+      maximizable: false,
+      minimizable: false,
+      fullscreenable: false,
+      skipTaskbar: true,
+      thickFrame: false,
+      alwaysOnTop: true,
+      backgroundColor: '#00000000',
+      title: 'Metin Sırası',
+      icon: iconFile(),
+      webPreferences: {
+        preload: path.join(__dirname, 'panel-preload.js'),
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+        spellcheck: false,
+        backgroundThrottling: false
+      }
+    });
+    panelWin = win;
+    win.setMenuBarVisibility(false);
+    win.setAlwaysOnTop(true, 'screen-saver');
+    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    win.webContents.on('will-navigate', event => event.preventDefault());
+    win.on('move', rememberPanelBounds);
+    win.on('closed', () => {
+      if (panelWin === win) panelWin = null;
+      stopPanelDrag(false);
+      panelHover = false;
+      // Not a state change: a user close goes through setPanelOpen(false) first, and
+      // quitting keeps panelOpen so the panel comes back on the next launch.
+      updateMenus();
+      sendChrome();
+    });
+    win.once('ready-to-show', () => {
+      if (win.isDestroyed()) return;
+      win.showInactive();
+      applyPanelMouse();
+      sendRowsToPanel();
+    });
+    win.loadFile(path.join(__dirname, 'panel.html')).catch(error => console.error('panel yüklenemedi', error));
+  }
+
+  function closePanelWindow() {
+    stopPanelDrag(false);
+    if (panelWin && !panelWin.isDestroyed()) panelWin.destroy();
+    panelWin = null;
+  }
+
+  function rememberPanelBounds() {
+    if (!panelWin || panelWin.isDestroyed()) return;
+    const box = logic.finiteBounds(panelWin.getBounds());
+    if (!box) return;
+    state.bounds.panel = box;
+    saveStateSoon();
+  }
+
+  function sendRowsToPanel() {
+    if (!panelWin || panelWin.isDestroyed() || panelWin.webContents.isLoading()) return;
+    panelWin.webContents.send('mz-panel-rows', lastRows);
+  }
+
+  function syncPanel() {
+    if (state.panelOpen) createPanelWindow();
+    else closePanelWindow();
+    sendChrome();
+    updateMenus();
+  }
+
+  function setPanelOpen(open) {
+    state.panelOpen = !!open;
+    saveState();
+    syncPanel();
+  }
+
+  function togglePanelOpen() {
+    setPanelOpen(logic.togglePanel(state).panelOpen);
+  }
+
+  function togglePanelClickThrough() {
+    state.panelClickThrough = state.panelClickThrough === false;
+    saveState();
+    applyPanelMouse();
+    updateMenus();
+  }
+
+  function snapPanel() {
+    if (!panelWin || panelWin.isDestroyed()) return;
+    const bounds = logic.panelBounds(panelArea(), state.bounds.panel, workAreas(), true);
+    panelWin.setBounds(bounds);
+    state.bounds.panel = bounds;
+    saveState();
+  }
+
+  function startPanelDrag() {
+    if (!panelWin || panelWin.isDestroyed()) return;
+    stopPanelDrag(false);
     const from = screen.getCursorScreenPoint();
-    const start = mainWindow.getBounds();
-    miniDrag = { from, start, startedAt: Date.now(), timer: null };
-    applyMouse();
-    miniDrag.timer = setInterval(() => {
-      if (!miniDrag || !mainWindow || mainWindow.isDestroyed()) return stopMiniDrag(true);
+    const start = panelWin.getBounds();
+    panelDrag = { from, start, startedAt: Date.now(), timer: null };
+    applyPanelMouse();
+    panelDrag.timer = setInterval(() => {
+      if (!panelDrag || !panelWin || panelWin.isDestroyed()) return stopPanelDrag(true);
       // Failsafe if the mouse-up never reaches the page.
-      if (Date.now() - miniDrag.startedAt > 15000) return stopMiniDrag(true);
+      if (Date.now() - panelDrag.startedAt > 15000) return stopPanelDrag(true);
       const to = screen.getCursorScreenPoint();
       const area = screen.getDisplayNearestPoint(to).workArea;
-      mainWindow.setBounds(logic.clampIntoArea(logic.dragBounds(miniDrag.start, miniDrag.from, to), area));
+      panelWin.setBounds(logic.clampIntoArea(logic.dragBounds(panelDrag.start, panelDrag.from, to), area));
     }, 16);
   }
 
-  function stopMiniDrag(save) {
-    if (!miniDrag) return;
-    clearInterval(miniDrag.timer);
-    miniDrag = null;
-    if (save !== false) rememberBounds();
+  function stopPanelDrag(save) {
+    if (!panelDrag) return;
+    clearInterval(panelDrag.timer);
+    panelDrag = null;
+    if (save !== false) rememberPanelBounds();
+    applyPanelMouse();
+  }
+
+  function fitPanel(contentHeight) {
+    if (!panelWin || panelWin.isDestroyed() || panelDrag) return;
+    const bounds = panelWin.getBounds();
+    const next = logic.fitBounds(bounds, contentHeight, 0, screen.getDisplayNearestPoint({ x: bounds.x + 20, y: bounds.y + 20 }).workArea);
+    if (!next || Math.abs(bounds.height - next.height) < 2) return;
+    panelWin.setBounds(next);
+    state.bounds.panel = next;
     saveStateSoon();
-    applyMouse();
   }
 
   function setBarCollapsed(collapsed) {
@@ -492,8 +606,7 @@ if (!gotLock) {
   }
 
   function fitStrip(contentHeight) {
-    if (!(isStripMode(state.mode) || state.mode === 'mini') || !mainWindow || mainWindow.isDestroyed()) return;
-    if (miniDrag) return;
+    if (!isStripMode(state.mode) || !mainWindow || mainWindow.isDestroyed()) return;
     const bounds = mainWindow.getBounds();
     const content = mainWindow.getContentSize();
     const frameExtra = Math.max(0, bounds.height - content[1]);
@@ -536,12 +649,25 @@ if (!gotLock) {
       enabled: isStripMode(state.mode),
       click: () => setMode(state.mode, { snap: true, reveal: 'inactive' })
     });
-    items.push({
-      label: 'Mini sırayı sol alta al',
-      enabled: state.mode === 'mini',
-      click: () => setMode('mini', { snap: true, reveal: 'inactive' })
-    });
     return items;
+  }
+
+  function panelToggleLabel() {
+    return state.panelOpen ? 'Sıra panelini kapat\t' + logic.PANEL_KEY : 'Sıra panelini aç\t' + logic.PANEL_KEY;
+  }
+
+  /** Sıra paneli entries, shared by the app menu and the tray menu. */
+  function panelMenuItems() {
+    return [
+      { label: panelToggleLabel(), click: () => togglePanelOpen() },
+      {
+        label: 'Sıra paneli: tıklama geçirsin',
+        type: 'checkbox',
+        checked: state.panelClickThrough !== false,
+        click: () => togglePanelClickThrough()
+      },
+      { label: 'Sıra panelini sol alta al', enabled: !!panelWin, click: () => snapPanel() }
+    ];
   }
 
   function buildMenu() {
@@ -567,6 +693,8 @@ if (!gotLock) {
         submenu: [
           ...viewMenuItems(),
           { type: 'separator' },
+          ...panelMenuItems(),
+          { type: 'separator' },
           {
             label: 'Her zaman üstte',
             type: 'checkbox',
@@ -574,7 +702,7 @@ if (!gotLock) {
             click: () => toggleAlwaysOnTop()
           },
           {
-            label: state.mode === 'mini' ? 'Tıklama geçirsin' : 'Tıklama geçişi',
+            label: 'Tıklama geçişi',
             type: 'checkbox',
             checked: logic.wantsClickThrough(state),
             click: () => toggleClickThrough()
@@ -601,8 +729,8 @@ if (!gotLock) {
                 logic.SITE_URL,
                 '',
                 'Görünüm pencerenin üstündeki şeritten seçilir:',
-                'Normal, Kompakt şerit, Çerçevesiz mini, Yarı saydam, Mini sıra.',
-                'Mini sıra: oyunun üstünde küçük, yarı saydam CH sırası; tutamaktan sürüklenir.',
+                'Normal, Kompakt şerit, Çerçevesiz mini, Yarı saydam.',
+                'Sıra paneli: ayrı, küçük, yarı saydam pencere (4 tuşu); tutamaktan sürüklenir, × ile kapanır.',
                 'Sayfada yazı yazmıyorken 0, 1, 2, 3, 4 tuşları da görünümü değiştirir.',
                 'Aynı seçenekler Görünüm menüsünde ve tepsi simgesindedir.',
                 'Tıklama geçişi açıkken pencere tıklanamaz;',
@@ -623,6 +751,8 @@ if (!gotLock) {
     tray.setContextMenu(Menu.buildFromTemplate([
       { label: logic.APP_TITLE, enabled: false },
       { label: 'Göster', click: () => reveal(true) },
+      { label: 'Normal görünüm', click: () => setMode('normal', { reveal: 'focus' }) },
+      ...panelMenuItems(),
       { type: 'separator' },
       { label: 'Görünüm', submenu: viewMenuItems() },
       {
@@ -632,9 +762,7 @@ if (!gotLock) {
         click: () => toggleAlwaysOnTop()
       },
       {
-        label: state.mode === 'mini'
-          ? 'Tıklama geçirsin'
-          : (state.clickThrough ? 'Tıklama geçişini kapat' : 'Tıklama geçişi'),
+        label: state.clickThrough ? 'Tıklama geçişini kapat' : 'Tıklama geçişi',
         type: 'checkbox',
         checked: logic.wantsClickThrough(state),
         click: () => toggleClickThrough()
@@ -655,13 +783,33 @@ if (!gotLock) {
     ]));
   }
 
+  /**
+   * Tray image from real 16 / 32 / 48 px PNGs (same art as the app icon), added as
+   * 1x / 2x / 3x so Windows picks the right one at any display scale. Falls back to
+   * icon.ico and then icon.png, and never to an empty image.
+   */
+  function trayImage() {
+    const image = nativeImage.createEmpty();
+    for (const [name, scale] of [['tray-16.png', 1], ['tray-32.png', 2], ['tray-48.png', 3]]) {
+      try {
+        image.addRepresentation({ scaleFactor: scale, buffer: fs.readFileSync(assetFile(name)) });
+      } catch (error) {
+        console.error('tepsi simgesi okunamadı', name, error.message);
+      }
+    }
+    if (!image.isEmpty()) return image;
+    const ico = nativeImage.createFromPath(assetFile('icon.ico'));
+    if (!ico.isEmpty()) return ico;
+    const png = nativeImage.createFromPath(iconFile());
+    return png.isEmpty() ? png : png.resize({ width: 32, height: 32 });
+  }
+
   function createTray() {
     try {
-      const image = nativeImage.createFromPath(iconFile());
-      const sized = image.isEmpty() ? image : image.resize({ width: 32, height: 32 });
-      tray = new Tray(sized);
+      tray = new Tray(trayImage());
       tray.setToolTip(logic.APP_TITLE);
       tray.on('click', () => reveal(true));
+      tray.on('double-click', () => reveal(true));
     } catch (error) {
       console.error('tepsi oluşturulamadı', error);
       tray = null;
@@ -680,12 +828,26 @@ if (!gotLock) {
     saveStateSoon();
   });
   ipcMain.on('mz-retry', () => loadSite());
+  // Rows come from the main window's page (read-only), are cleaned here, then go to the panel.
+  ipcMain.on('mz-rows', (event, rows) => {
+    if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents) return;
+    lastRows = logic.sanitizeRows(rows);
+    sendRowsToPanel();
+  });
+  ipcMain.on('mz-panel', (event, msg) => {
+    if (!panelWin || panelWin.isDestroyed() || event.sender !== panelWin.webContents) return;
+    if (!msg || typeof msg !== 'object') return;
+    if (msg.type === 'hover') { panelHover = !!msg.over; applyPanelMouse(); }
+    else if (msg.type === 'drag') { if (msg.phase === 'start') startPanelDrag(); else stopPanelDrag(true); }
+    else if (msg.type === 'fit') fitPanel(msg.height);
+    else if (msg.type === 'ready') sendRowsToPanel();
+    else if (msg.type === 'close') setPanelOpen(false);
+  });
   ipcMain.on('mz-ui', (_event, msg) => {
     if (!msg || typeof msg !== 'object') return;
     if (msg.type === 'mode') setMode(msg.mode, {});
     else if (msg.type === 'typing') typing = !!msg.value;
-    else if (msg.type === 'mini-hover') { miniHover = state.mode === 'mini' && !!msg.over; applyMouse(); }
-    else if (msg.type === 'mini-drag') { if (msg.phase === 'start') startMiniDrag(); else stopMiniDrag(true); }
+    else if (msg.type === 'panel') togglePanelOpen();
     else if (msg.type === 'top') toggleAlwaysOnTop();
     else if (msg.type === 'reload') reloadFromUser();
     else if (msg.type === 'click') toggleClickThrough();
@@ -716,6 +878,8 @@ if (!gotLock) {
 
   app.on('before-quit', () => {
     clearInterval(pollTimer);
+    // Quitting keeps panelOpen (the panel returns next launch); just stop its window.
+    closePanelWindow();
   });
 
   app.on('will-quit', () => {
@@ -771,6 +935,8 @@ if (!gotLock) {
     applyChromeToWindow();
     createTray();
     updateMenus();
+    // The Sıra paneli comes back if it was open when the app last closed.
+    if (state.panelOpen) createPanelWindow();
     closeLauncher();
     await loadSite();
     if (state.mode === 'transparent' && state.clickThrough) {

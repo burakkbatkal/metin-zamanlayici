@@ -218,99 +218,6 @@ html.mz-strip .modal-note { display: none !important; }
 html.mz-strip .modal-row { margin-top: 6px !important; }
 `;
 
-/*
- * Mini sıra: a small see-through list (CH order with countdowns) for the lower-left of
- * a windowed game. The site stays loaded but hidden; preload.js reads its countdown
- * elements (read-only) and draws #mz-mini. Sounds and notifications stay the site's.
- */
-const MINI_CSS = `
-html.mz-mini, html.mz-mini body {
-  background: transparent !important;
-  overflow: hidden !important;
-}
-html.mz-mini main,
-html.mz-mini .modal,
-html.mz-mini #mz-bar,
-html.mz-mini #mz-tab { display: none !important; }
-#mz-mini {
-  position: fixed;
-  top: 0; left: 0; right: 0;
-  box-sizing: border-box;
-  padding: 0 6px 5px;
-  background: rgba(12, 9, 7, 0.5);
-  border: 1px solid rgba(243, 212, 138, 0.4);
-  border-radius: 8px;
-  color: #fff6d8;
-  font: 700 13px/1.2 "Segoe UI", "Alegreya Sans", sans-serif;
-  user-select: none;
-  overflow: hidden;
-}
-#mz-mini .mz-mini-handle {
-  height: 14px;
-  margin: 0 -6px 2px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  font-size: 9px;
-  letter-spacing: .18em;
-  color: rgba(243, 212, 138, 0.85);
-  background: rgba(243, 212, 138, 0.12);
-  cursor: move;
-}
-#mz-mini .mz-mini-handle:hover { background: rgba(243, 212, 138, 0.28); }
-#mz-mini .mz-mini-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 22px;
-  padding: 0 4px;
-  margin-top: 1px;
-  border-radius: 5px;
-  border-left: 3px solid var(--cc);
-}
-#mz-mini .mz-mini-row b {
-  flex: 0 0 auto;
-  min-width: 34px;
-  padding: 0 4px;
-  text-align: center;
-  font-size: 11px;
-  font-weight: 800;
-  color: #120f0c;
-  background: var(--cc);
-  border-radius: 3px;
-}
-#mz-mini .mz-mini-rem {
-  flex: 1 1 auto;
-  font-size: 19px;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-  color: var(--cc);
-  text-shadow: 0 0 8px color-mix(in srgb, var(--cc) 55%, transparent), 0 1px 2px #000;
-}
-#mz-mini .mz-mini-at {
-  flex: 0 0 auto;
-  font-size: 11px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  color: rgba(239, 230, 210, 0.75);
-  text-shadow: 0 1px 2px #000;
-}
-#mz-mini .mz-mini-row.empty { opacity: .45; }
-#mz-mini .mz-mini-row.soon {
-  background: color-mix(in srgb, var(--cc) 20%, transparent);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--cc) 70%, transparent);
-}
-#mz-mini .mz-mini-row.urgent {
-  background: color-mix(in srgb, var(--cc) 28%, transparent);
-  animation: mz-mini-pulse .8s ease-in-out infinite alternate;
-}
-@keyframes mz-mini-pulse {
-  from { box-shadow: 0 0 0 1px var(--cc), 0 0 6px color-mix(in srgb, var(--cc) 40%, transparent); }
-  to   { box-shadow: 0 0 0 2px var(--cc), 0 0 16px color-mix(in srgb, var(--cc) 80%, transparent); }
-}
-`;
-
 const BAR_CSS = `
 #mz-bar, #mz-tab {
   position: fixed;
@@ -405,7 +312,7 @@ function isStripMode(mode) {
 }
 
 function cssFor(mode) {
-  const extra = (isStripMode(mode) ? STRIP_CSS : '') + (mode === 'mini' ? MINI_CSS : '');
+  const extra = isStripMode(mode) ? STRIP_CSS : '';
   // After the strip padding shorthand, so an open bar does not cover the cards.
   return BAR_CSS + extra + `
 html.mz-bar-open main { padding-top: 40px !important; }
@@ -418,4 +325,4 @@ function modeLabel(mode) {
   return found ? found.label : 'Normal';
 }
 
-module.exports = { STRIP_CSS, MINI_CSS, BAR_CSS, cssFor, modeLabel, isStripMode };
+module.exports = { STRIP_CSS, BAR_CSS, cssFor, modeLabel, isStripMode };

@@ -39,7 +39,7 @@ function ensureBar() {
     '<button type="button" data-mode="compact">Kompakt şerit</button>',
     '<button type="button" data-mode="frameless">Çerçevesiz mini</button>',
     '<button type="button" data-mode="transparent">Yarı saydam</button>',
-    '<button type="button" data-mode="mini">Mini sıra</button>',
+    '<button type="button" data-act="panel">Sıra paneli</button>',
     '<button type="button" data-act="top">Her zaman üstte</button>',
     '<button type="button" data-act="reload">Yenile</button>',
     '<label class="mz-opacity" hidden>Opaklık <input type="range" min="30" max="100" step="5" value="75" aria-label="Opaklık"></label>',
@@ -88,6 +88,11 @@ function paintBar(opts) {
   });
   const pin = bar.querySelector('[data-act="top"]');
   if (pin) pin.classList.toggle('mz-on', !!opts.alwaysOnTop);
+  const panelBtn = bar.querySelector('[data-act="panel"]');
+  if (panelBtn) {
+    panelBtn.classList.toggle('mz-on', !!opts.panelOpen);
+    panelBtn.setAttribute('aria-pressed', opts.panelOpen ? 'true' : 'false');
+  }
   const click = bar.querySelector('[data-act="click"]');
   if (click) click.classList.toggle('mz-on', !!opts.clickThrough);
   const opacity = bar.querySelector('.mz-opacity');
@@ -109,13 +114,6 @@ function isStrip() {
 
 /** Height of everything the strip shows; main.js resizes the window to it (height only). */
 function reportFit() {
-  if (isMini()) {
-    const panel = document.getElementById('mz-mini');
-    if (!panel) return;
-    const height = Math.ceil(panel.getBoundingClientRect().bottom + 2);
-    if (height >= 48) send('fit', { height });
-    return;
-  }
   if (!isStrip()) return;
   const main = document.querySelector('main');
   const grid = document.getElementById('grid');
@@ -146,10 +144,6 @@ function watchFit() {
   document.addEventListener('toggle', queueFit, true);
 }
 
-
-function isMini() {
-  return document.documentElement.classList.contains('mz-mini');
-}
 
 // <mini-rows>
 /** Pure: raw card facts read from the site's DOM -> rows sorted by next spawn. */
@@ -196,85 +190,47 @@ function readCards() {
   });
 }
 
-let miniObserver = null;
-let miniQueued = false;
-let miniResize = null;
+let rowsObserver = null;
+let rowsTimer = null;
+let rowsQueued = false;
+let lastRowsJson = '';
 
-function renderMini() {
-  const panel = document.getElementById('mz-mini');
-  if (!panel) return;
-  const list = panel.querySelector('.mz-mini-list');
+/**
+ * Read-only: the panel window gets the site's own countdowns through the main process.
+ * Only sent while the panel is open, and only when something changed.
+ */
+function sendRows(force) {
+  rowsQueued = false;
+  if (!chrome || !chrome.panelOpen) return;
   const rows = miniRows(readCards());
-  const nodes = rows.map(row => {
-    const el = document.createElement('div');
-    el.className = 'mz-mini-row' + (row.state ? ' ' + row.state : '') + (row.secs == null ? ' empty' : '');
-    el.style.setProperty('--cc', 'var(--c' + row.c + ')');
-    const tag = document.createElement('b');
-    tag.textContent = 'CH' + row.c;
-    const rem = document.createElement('span');
-    rem.className = 'mz-mini-rem';
-    rem.textContent = row.rem;
-    const at = document.createElement('span');
-    at.className = 'mz-mini-at';
-    at.textContent = row.at;
-    el.append(tag, rem, at);
-    return el;
-  });
-  list.replaceChildren(...nodes);
+  const json = JSON.stringify(rows);
+  if (!force && json === lastRowsJson) return;
+  lastRowsJson = json;
+  ipcRenderer.send('mz-rows', rows);
 }
 
-function queueMini() {
-  if (miniQueued) return;
-  miniQueued = true;
-  requestAnimationFrame(() => {
-    miniQueued = false;
-    renderMini();
-  });
+function queueRows() {
+  if (rowsQueued) return;
+  rowsQueued = true;
+  requestAnimationFrame(() => sendRows(false));
 }
 
-function ensureMini() {
-  if (document.getElementById('mz-mini')) {
-    queueMini();
+function watchRows() {
+  const open = !!(chrome && chrome.panelOpen);
+  if (!open) {
+    if (rowsObserver) { rowsObserver.disconnect(); rowsObserver = null; }
+    if (rowsTimer) { clearInterval(rowsTimer); rowsTimer = null; }
+    lastRowsJson = '';
     return;
   }
-  const panel = document.createElement('div');
-  panel.id = 'mz-mini';
-  panel.innerHTML = '<div class="mz-mini-handle" title="Sürükle">&#8942;&#8942;&#8942; SIRA &#8942;&#8942;&#8942;</div><div class="mz-mini-list"></div>';
-  const handle = panel.querySelector('.mz-mini-handle');
-  // With click-through on, the window only becomes clickable while the pointer is on the handle.
-  handle.addEventListener('mouseenter', () => send('mini-hover', { over: true }));
-  handle.addEventListener('mouseleave', () => send('mini-hover', { over: false }));
-  handle.addEventListener('mousedown', event => {
-    if (event.button !== 0) return;
-    event.preventDefault();
-    send('mini-drag', { phase: 'start' });
-    const stop = () => {
-      window.removeEventListener('mouseup', stop, true);
-      window.removeEventListener('blur', stop, true);
-      send('mini-drag', { phase: 'end' });
-    };
-    window.addEventListener('mouseup', stop, true);
-    window.addEventListener('blur', stop, true);
-  });
-  document.documentElement.appendChild(panel);
-  renderMini();
   const grid = document.getElementById('grid');
-  if (grid && typeof MutationObserver === 'function') {
-    miniObserver = new MutationObserver(queueMini);
-    miniObserver.observe(grid, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class'] });
+  if (grid && !rowsObserver && typeof MutationObserver === 'function') {
+    rowsObserver = new MutationObserver(queueRows);
+    rowsObserver.observe(grid, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class'] });
   }
-  if (typeof ResizeObserver === 'function') {
-    miniResize = new ResizeObserver(queueFit);
-    miniResize.observe(panel);
-  }
-  requestAnimationFrame(() => requestAnimationFrame(reportFit));
-}
-
-function removeMini() {
-  const panel = document.getElementById('mz-mini');
-  if (panel) panel.remove();
-  if (miniObserver) { miniObserver.disconnect(); miniObserver = null; }
-  if (miniResize) { miniResize.disconnect(); miniResize = null; }
+  // The observer covers the site's own updates; this only repairs a missed one.
+  if (!rowsTimer) rowsTimer = setInterval(() => sendRows(false), 2000);
+  sendRows(true);
 }
 
 function isTypingTarget(el) {
@@ -297,13 +253,11 @@ function apply(opts) {
   const strip = chrome.mode === 'compact' || chrome.mode === 'frameless';
   document.documentElement.classList.toggle('mz-compact', chrome.mode === 'compact');
   document.documentElement.classList.toggle('mz-strip', strip);
-  document.documentElement.classList.toggle('mz-mini', chrome.mode === 'mini');
   document.documentElement.dataset.mzMode = chrome.mode || 'normal';
   applyCss(chrome.css || '');
   paintBar(chrome);
   wireTyping();
-  if (chrome.mode === 'mini') ensureMini();
-  else removeMini();
+  watchRows();
   if (strip) {
     watchFit();
     requestAnimationFrame(() => requestAnimationFrame(reportFit));

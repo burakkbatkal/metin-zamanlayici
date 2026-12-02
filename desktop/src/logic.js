@@ -17,9 +17,11 @@ const MODES = [
   { id: 'normal', label: 'Normal', key: '0' },
   { id: 'compact', label: 'Kompakt şerit', key: '1' },
   { id: 'frameless', label: 'Çerçevesiz mini', key: '2' },
-  { id: 'transparent', label: 'Yarı saydam', key: '3' },
-  { id: 'mini', label: 'Mini sıra', key: '4' }
+  { id: 'transparent', label: 'Yarı saydam', key: '3' }
 ];
+
+/** Key 4 is not a view: it turns the separate "Sıra paneli" window on or off. */
+const PANEL_KEY = '4';
 
 const MODE_IDS = MODES.map(mode => mode.id);
 
@@ -84,16 +86,15 @@ function shouldShowOffline(errorCode, isMainFrame) {
 }
 
 function isFramelessMode(mode) {
-  return mode === 'frameless' || mode === 'transparent' || mode === 'mini';
+  return mode === 'frameless' || mode === 'transparent';
 }
 
 function isOverlayMode(mode) {
-  return mode === 'compact' || mode === 'frameless' || mode === 'transparent' || mode === 'mini';
+  return mode === 'compact' || mode === 'frameless' || mode === 'transparent';
 }
 
-/** Windows that need a different BrowserWindow: framed, plain frameless, or the see-through mini list. */
+/** Main window kinds that need a different BrowserWindow: framed or frameless. */
 function windowKind(mode) {
-  if (mode === 'mini') return 'mini';
   return isFramelessMode(mode) ? 'frameless' : 'framed';
 }
 
@@ -233,23 +234,24 @@ function digitShortcut(input, typing) {
   return modeFromDigit(input.key);
 }
 
-const MINI_WIDTH = 220;
-const MINI_DEFAULT_HEIGHT = 120;
-const MINI_MARGIN = 16;
+const PANEL_WIDTH = 236;
+const PANEL_DEFAULT_HEIGHT = 140;
+const PANEL_MARGIN = 16;
 
 /**
- * Mini sıra: small see-through list. Default is the lower-left of the work area
- * (over a windowed game). The saved position is kept when it is still on a display;
- * width is fixed, height auto-fits to the four rows.
+ * Sıra paneli: small see-through window, separate from the main window.
+ * Default is the lower-left of the work area (over a windowed game). The saved
+ * position is kept when it is still on a display; width is fixed and the height
+ * auto-fits to the four rows.
  */
-function miniBounds(workArea, saved, workAreas, snap) {
-  const height = clamp(Math.round((saved && Number(saved.height)) || MINI_DEFAULT_HEIGHT), 60, Math.min(220, workArea.height));
-  const width = Math.min(MINI_WIDTH, workArea.width);
+function panelBounds(workArea, saved, workAreas, snap) {
+  const height = clamp(Math.round((saved && Number(saved.height)) || PANEL_DEFAULT_HEIGHT), 60, Math.min(220, workArea.height));
+  const width = Math.min(PANEL_WIDTH, workArea.width);
   const usable = !!saved && isBoundsOnScreen(saved, workAreas);
   if (usable && !snap) return { x: saved.x, y: saved.y, width, height };
   return {
-    x: Math.round(workArea.x + MINI_MARGIN),
-    y: Math.round(workArea.y + workArea.height - height - MINI_MARGIN),
+    x: Math.round(workArea.x + PANEL_MARGIN),
+    y: Math.round(workArea.y + workArea.height - height - PANEL_MARGIN),
     width,
     height
   };
@@ -277,25 +279,75 @@ function clampIntoArea(bounds, area) {
   };
 }
 
-/** Click-through is on in Yarı saydam (opt-in) and Mini sıra (default on). */
+/** Main-window click-through exists only in Yarı saydam (opt-in). */
 function wantsClickThrough(state) {
-  if (!state) return false;
-  if (state.mode === 'transparent') return !!state.clickThrough;
-  if (state.mode === 'mini') return state.miniClickThrough !== false;
-  return false;
+  return !!state && state.mode === 'transparent' && !!state.clickThrough;
 }
 
-/** Mini sıra stays clickable while the pointer is on the drag handle or dragging. */
-function ignoreMouse(state, overHandle, dragging) {
-  if (!wantsClickThrough(state)) return false;
-  return !(state.mode === 'mini' && (overHandle || dragging));
+/**
+ * Sıra paneli ignores the mouse (the game gets the clicks) unless the pointer is on the
+ * top handle (drag and ×) or the panel is being dragged. Off = always clickable.
+ */
+function panelIgnoreMouse(state, overHandle, dragging) {
+  if (!state || state.panelClickThrough === false) return false;
+  return !(overHandle || dragging);
+}
+
+/** Next saved state after the panel is turned on or off. */
+function togglePanel(state) {
+  return { ...state, panelOpen: !(state && state.panelOpen) };
+}
+
+/** Digit keys: 0-3 pick a view, 4 toggles the panel. Same guards as digitShortcut. */
+function digitAction(input, typing) {
+  if (!input || input.type !== 'keyDown' || typing) return null;
+  if (input.isAutoRepeat || input.control || input.meta || input.alt || input.shift) return null;
+  if (String(input.key) === PANEL_KEY) return { kind: 'panel' };
+  const mode = modeFromDigit(input.key);
+  return mode ? { kind: 'mode', mode } : null;
+}
+
+const ROW_CHANNELS = [1, 2, 3, 4];
+const ROW_TIME = /^\d{1,3}:\d{2}(:\d{2})?$/;
+
+/**
+ * Rows the main window sends to the panel: at most four, one per channel,
+ * { c, secs, rem, at, state }. Anything else is dropped or cleaned, so a bad
+ * message can never put odd text or markup into the panel.
+ */
+function sanitizeRows(rows) {
+  if (!Array.isArray(rows)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const row of rows) {
+    if (!row || typeof row !== 'object') continue;
+    const c = Number(row.c);
+    if (!ROW_CHANNELS.includes(c) || seen.has(c)) continue;
+    seen.add(c);
+    const num = row.secs === null || row.secs === undefined ? NaN : Number(row.secs);
+    const valid = Number.isFinite(num) && ROW_TIME.test(String(row.rem));
+    out.push({
+      c,
+      secs: valid ? Math.max(0, Math.round(num)) : null,
+      rem: valid ? String(row.rem) : '--:--',
+      at: valid && ROW_TIME.test(String(row.at)) ? String(row.at) : '',
+      state: valid && (row.state === 'soon' || row.state === 'urgent') ? row.state : ''
+    });
+    if (out.length >= 4) break;
+  }
+  return out;
+}
+
+/** Where a bundled file lives: next to the app in Resources when packaged, in assets/ in development. */
+function assetFile(resourcesPath, isPackaged, devDir, name) {
+  const path = require('path');
+  return isPackaged ? path.join(resourcesPath, 'assets', name) : path.join(devDir, '..', 'assets', name);
 }
 
 function defaultBounds(mode, workArea) {
   if (mode === 'compact') return compactBounds(workArea, null);
   if (mode === 'frameless') return compactBounds(workArea, null);
   if (mode === 'transparent') return centeredBounds(workArea, 720, 480);
-  if (mode === 'mini') return miniBounds(workArea, null, [workArea], false);
   return centeredBounds(workArea, 1100, 800);
 }
 
@@ -306,10 +358,11 @@ function defaultState() {
     opacity: OPACITY_DEFAULT,
     stripOpacity: 1,
     clickThrough: false,
-    miniClickThrough: true,
+    panelOpen: false,
+    panelClickThrough: true,
     barCollapsed: false,
     room: '',
-    bounds: { normal: null, compact: null, frameless: null, transparent: null, mini: null }
+    bounds: { normal: null, compact: null, frameless: null, transparent: null, panel: null }
   };
 }
 
@@ -320,14 +373,19 @@ function normalizeState(raw) {
   for (const id of MODE_IDS) {
     bounds[id] = finiteBounds(raw.bounds && raw.bounds[id]);
   }
+  // 1.4.1 had "Mini sıra" as a main-window view. A saved 'mini' goes back to Normal
+  // (an install stuck in it recovers on its own); its old position is the panel's position.
+  const wasMini = raw.mode === 'mini';
+  bounds.panel = finiteBounds(raw.bounds && (raw.bounds.panel || raw.bounds.mini));
   return {
     mode: MODE_IDS.includes(raw.mode) ? raw.mode : 'normal',
-    alwaysOnTop: !!raw.alwaysOnTop,
+    alwaysOnTop: wasMini ? false : !!raw.alwaysOnTop,
     opacity: clampOpacity(raw.opacity == null ? OPACITY_DEFAULT : raw.opacity),
     stripOpacity: clampOpacity(raw.stripOpacity == null ? 1 : raw.stripOpacity),
-    clickThrough: !!raw.clickThrough,
-    miniClickThrough: raw.miniClickThrough !== false,
-    barCollapsed: !!raw.barCollapsed,
+    clickThrough: wasMini ? false : !!raw.clickThrough,
+    panelOpen: !!raw.panelOpen,
+    panelClickThrough: (raw.panelClickThrough == null ? raw.miniClickThrough : raw.panelClickThrough) !== false,
+    barCollapsed: wasMini ? false : !!raw.barCollapsed,
     room: sanitizeRoom(raw.room || ''),
     bounds
   };
@@ -411,13 +469,18 @@ module.exports = {
   compactBounds,
   stripBounds,
   windowKind,
-  miniBounds,
+  panelBounds,
   dragBounds,
   clampIntoArea,
   wantsClickThrough,
-  ignoreMouse,
-  MINI_WIDTH,
-  MINI_DEFAULT_HEIGHT,
+  panelIgnoreMouse,
+  togglePanel,
+  digitAction,
+  sanitizeRows,
+  assetFile,
+  PANEL_KEY,
+  PANEL_WIDTH,
+  PANEL_DEFAULT_HEIGHT,
   fitBounds,
   isStripMode,
   opacityField,
