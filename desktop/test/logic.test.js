@@ -56,12 +56,15 @@ test('opacity stays between 30 and 100 and defaults to 75', () => {
   assert.equal(logic.stepOpacity(0.3, -0.05), 0.3);
 });
 
-test('compact strip snaps to the top-right at half width and ~200px', () => {
+test('compact strip snaps to the top-right at half width and about 110px', () => {
   const area = { x: 0, y: 0, width: 1920, height: 1040 };
   const box = logic.compactBounds(area, null);
-  assert.deepEqual(box, { x: 960, y: 0, width: 960, height: 200 });
-  const resized = logic.compactBounds(area, { width: 800, height: 220 });
-  assert.deepEqual(resized, { x: 1120, y: 0, width: 800, height: 220 });
+  assert.deepEqual(box, { x: 960, y: 0, width: 960, height: 110 });
+  const resized = logic.compactBounds(area, { width: 800, height: 120 });
+  assert.deepEqual(resized, { x: 1120, y: 0, width: 800, height: 120 });
+  const oldTall = logic.compactBounds(area, { width: 800, height: 220 });
+  assert.equal(oldTall.width, 800);
+  assert.equal(oldTall.height, 110);
 });
 
 test('saved bounds are restored only when still on a display', () => {
@@ -95,9 +98,18 @@ test('compact css hides chrome and keeps the channel grid', () => {
   }
   assert.match(css, /display:\s*none/);
   assert.match(css, /repeat\(4,/);
+  assert.match(css, /#next/);
+  assert.match(css, /\.at/);
+  assert.match(css, /\.row \{ display:\s*none/);
+  assert.match(css, /font-size: 32px/);
+  assert.match(css, /#fff6d8/);
+  const mini = cssFor('frameless');
+  assert.match(mini, /mz-strip/);
+  assert.match(mini, /#next/);
+  assert.match(mini, /-webkit-app-region:\s*drag/);
   assert.match(cssFor('normal'), /#mz-bar/);
-  assert.match(cssFor('frameless'), /-webkit-app-region:\s*drag/);
   assert.match(cssFor('transparent'), /#mz-bar/);
+  assert.doesNotMatch(cssFor('transparent'), /mz-strip \.rem/);
   assert.match(cssFor('compact'), /mz-bar-open main/);
 });
 
@@ -119,7 +131,7 @@ test('release workflow publishes latest.yml with the Actions token', () => {
   assert.match(workflow, /latest\.yml/);
   assert.match(workflow, /--publish always/);
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '1.2.0');
+  assert.equal(pkg.version, '1.3.0');
   assert.equal(pkg.build.publish.provider, 'github');
   assert.equal(pkg.build.publish.owner, 'burakkbatkal');
   assert.equal(pkg.build.publish.repo, 'metin-zamanlayici');

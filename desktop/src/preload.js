@@ -102,13 +102,83 @@ function paintBar(opts) {
   });
 }
 
+const REVEAL_MS = 4000;
+const hideTimers = new Map();
+
+function isStrip() {
+  return document.documentElement.classList.contains('mz-strip');
+}
+
+function reportFit() {
+  if (!isStrip()) return;
+  const grid = document.getElementById('grid');
+  if (!grid || !grid.children.length) return;
+  const bottom = Math.ceil(grid.getBoundingClientRect().bottom + 4);
+  if (bottom < 48) return;
+  send('fit', { height: bottom });
+}
+
+function scheduleHide(card, ms) {
+  const id = card.id || 'card';
+  clearTimeout(hideTimers.get(id));
+  hideTimers.set(id, setTimeout(() => {
+    card.classList.remove('mz-reveal');
+    requestAnimationFrame(reportFit);
+  }, ms));
+}
+
+function ensureNormalButtons() {
+  document.querySelectorAll('#grid .card').forEach(card => {
+    const row = card.querySelector('.row');
+    if (!row || row.querySelector('.mz-normal')) return;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'mz-normal';
+    button.textContent = 'Normal';
+    button.addEventListener('click', event => {
+      event.stopPropagation();
+      send('mode', { mode: 'normal' });
+    });
+    row.appendChild(button);
+  });
+}
+
+function wireStripClicks() {
+  if (document.documentElement.dataset.mzStripWired) return;
+  document.documentElement.dataset.mzStripWired = '1';
+  document.addEventListener('click', event => {
+    if (!isStrip()) return;
+    const card = event.target.closest('#grid .card');
+    if (!card) return;
+    if (event.target.closest('.mz-normal')) return;
+    if (event.target.closest('button')) {
+      scheduleHide(card, 700);
+      return;
+    }
+    if (event.target.closest('input')) return;
+    document.querySelectorAll('#grid .card.mz-reveal').forEach(other => {
+      if (other !== card) other.classList.remove('mz-reveal');
+    });
+    card.classList.add('mz-reveal');
+    scheduleHide(card, REVEAL_MS);
+    requestAnimationFrame(reportFit);
+  }, true);
+}
+
 function apply(opts) {
   chrome = opts || chrome;
   if (!chrome || !domReady || !isAppPage()) return;
+  const strip = chrome.mode === 'compact' || chrome.mode === 'frameless';
   document.documentElement.classList.toggle('mz-compact', chrome.mode === 'compact');
+  document.documentElement.classList.toggle('mz-strip', strip);
   document.documentElement.dataset.mzMode = chrome.mode || 'normal';
   applyCss(chrome.css || '');
   paintBar(chrome);
+  if (strip) {
+    ensureNormalButtons();
+    wireStripClicks();
+    requestAnimationFrame(() => requestAnimationFrame(reportFit));
+  }
 }
 
 function reportRoom() {

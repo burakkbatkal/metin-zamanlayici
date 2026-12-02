@@ -4,7 +4,7 @@ const { app, BrowserWindow, Menu, Tray, dialog, ipcMain, nativeImage, screen, se
 const fs = require('fs');
 const path = require('path');
 const logic = require('./logic');
-const { cssFor, modeLabel } = require('./chrome');
+const { cssFor, modeLabel, isStripMode } = require('./chrome');
 const { setupUpdater } = require('./updater');
 
 app.setName(logic.APP_TITLE);
@@ -70,10 +70,18 @@ if (!gotLock) {
   function computeBounds(snap) {
     const area = targetWorkArea();
     const saved = state.bounds[state.mode];
-    if (state.mode === 'compact' && snap) return logic.compactBounds(area, saved);
+    const strip = isStripMode(state.mode);
+    const short = saved && saved.height <= 180 && logic.isBoundsOnScreen(saved, workAreas());
+    if (strip && (snap || !short)) {
+      return logic.compactBounds(area, short ? saved : { width: saved && saved.width });
+    }
     if (logic.isBoundsOnScreen(saved, workAreas())) return saved;
-    if (state.mode === 'compact') return logic.compactBounds(area, saved);
     return logic.defaultBounds(state.mode, area);
+  }
+
+  function windowMinSize() {
+    if (isStripMode(state.mode)) return [640, 80];
+    return [360, 240];
   }
 
   function chromePayload() {
@@ -104,7 +112,8 @@ if (!gotLock) {
     const bounds = computeBounds(!!snap);
     // Lower the minimum before resizing, or a framed window's old minimum
     // (240px in Normal) clamps the compact strip.
-    mainWindow.setMinimumSize(state.mode === 'compact' ? 480 : 360, state.mode === 'compact' ? 160 : 240);
+    const [minW, minH] = windowMinSize();
+    mainWindow.setMinimumSize(minW, minH);
     mainWindow.setBounds(bounds);
     state.bounds[state.mode] = bounds;
     mainWindow.setAlwaysOnTop(!!state.alwaysOnTop, 'screen-saver');
@@ -137,6 +146,8 @@ if (!gotLock) {
       icon: iconFile(),
       autoHideMenuBar: state.mode !== 'normal',
       fullscreenable: false,
+      minWidth: windowMinSize()[0],
+      minHeight: windowMinSize()[1],
       webPreferences: {
         preload: path.join(__dirname, 'preload.js'),
         contextIsolation: true,
@@ -347,12 +358,14 @@ if (!gotLock) {
     const entering = state.mode !== mode;
     rememberBounds();
     state.mode = mode;
+    const stripEnter = entering && isStripMode(mode);
     if (entering) {
       state.alwaysOnTop = logic.isOverlayMode(mode);
       if (mode !== 'transparent') state.clickThrough = false;
     }
+    if (stripEnter) state.barCollapsed = true;
     saveState();
-    await ensureFrame(!!opts.snap || (entering && mode === 'compact'));
+    await ensureFrame(!!opts.snap || stripEnter);
     if (opts.reveal === 'focus') reveal(true);
     else if (opts.reveal === 'inactive') reveal(false);
   }
@@ -402,6 +415,25 @@ if (!gotLock) {
     state.barCollapsed = !!collapsed;
     saveState();
     sendChrome();
+  }
+
+  function fitStrip(contentHeight) {
+    if (!isStripMode(state.mode) || !mainWindow || mainWindow.isDestroyed()) return;
+    const measured = Math.round(Number(contentHeight));
+    if (!Number.isFinite(measured) || measured < 48) return;
+    const contentH = Math.min(170, Math.max(72, measured));
+    const bounds = mainWindow.getBounds();
+    const content = mainWindow.getContentSize();
+    const frameExtra = Math.max(0, bounds.height - content[1]);
+    const height = contentH + frameExtra;
+    if (Math.abs(bounds.height - height) < 3) return;
+    const area = targetWorkArea();
+    const x = state.mode === 'compact' ? area.x + area.width - bounds.width : bounds.x;
+    const y = state.mode === 'compact' ? area.y : bounds.y;
+    const next = { x, y, width: bounds.width, height };
+    mainWindow.setBounds(next);
+    state.bounds[state.mode] = next;
+    saveStateSoon();
   }
 
   async function changeRoom() {
@@ -572,6 +604,7 @@ if (!gotLock) {
     else if (msg.type === 'opacity') applyOpacity(msg.value);
     else if (msg.type === 'collapse') setBarCollapsed(true);
     else if (msg.type === 'expand') setBarCollapsed(false);
+    else if (msg.type === 'fit') fitStrip(msg.height);
     else if (!mainWindow || mainWindow.isDestroyed()) return;
     else if (msg.type === 'minimize') mainWindow.minimize();
     else if (msg.type === 'close') mainWindow.close();
@@ -602,6 +635,7 @@ if (!gotLock) {
 
   app.whenReady().then(async () => {
     loadState();
+    if (isStripMode(state.mode)) state.barCollapsed = true;
     wirePermissions();
     try { await session.defaultSession.clearCache(); } catch { /* fresh cache is best-effort */ }
     mainWindow = createWindow();
