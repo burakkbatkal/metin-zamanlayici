@@ -43,3 +43,24 @@ jobs:
           if ($text -notmatch "version:") { throw "latest.yml has no version" }
           if ($text -notmatch "MetinZamanlayici-Setup") { throw "latest.yml does not point at the NSIS setup" }
           Write-Host $text
+
+      # Two publish calls can create two releases for one tag. The one without
+      # latest.yml makes /releases/latest/download/latest.yml 404.
+      - name: Drop duplicate releases that hide latest.yml
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $releases = gh api "repos/${{ github.repository }}/releases" --paginate | ConvertFrom-Json
+          $same = @($releases | Where-Object { $_.tag_name -eq $tag })
+          $good = @($same | Where-Object { @($_.assets | ForEach-Object { $_.name }) -contains "latest.yml" })
+          if ($good.Count -lt 1) { throw "no release for $tag contains latest.yml" }
+          foreach ($rel in $same) {
+            $names = @($rel.assets | ForEach-Object { $_.name })
+            if ($names -notcontains "latest.yml") {
+              Write-Host "deleting incomplete release $($rel.id)"
+              gh api -X DELETE "repos/${{ github.repository }}/releases/$($rel.id)"
+            }
+          }
