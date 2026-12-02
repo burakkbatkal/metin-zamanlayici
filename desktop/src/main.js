@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, Menu, Tray, dialog, globalShortcut, ipcMain, nativeImage, screen, session, shell } = require('electron');
+const { app, BrowserWindow, Menu, Tray, dialog, ipcMain, nativeImage, screen, session, shell } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const logic = require('./logic');
@@ -83,7 +83,8 @@ if (!gotLock) {
       css: cssFor(state.mode),
       opacity: state.opacity,
       alwaysOnTop: state.alwaysOnTop,
-      clickThrough: state.mode === 'transparent' && state.clickThrough
+      clickThrough: state.mode === 'transparent' && state.clickThrough,
+      barCollapsed: !!state.barCollapsed
     };
   }
 
@@ -171,9 +172,9 @@ if (!gotLock) {
         const room = logic.roomFromUrl(url);
         if (room) state.room = room;
         saveStateSoon();
-        sendChrome();
         unlockPage(win);
       }
+      sendChrome();
     });
     win.webContents.on('page-title-updated', (_event, title) => {
       if (tray && title) tray.setToolTip(title);
@@ -304,23 +305,6 @@ if (!gotLock) {
       reloadFromUser();
       return true;
     }
-    if (ctrl && !input.alt && !input.shift && logic.modeFromDigit(key)) {
-      setMode(logic.modeFromDigit(key).id, { snap: true });
-      return true;
-    }
-    if (ctrl && !input.alt && !input.shift && String(key).toLowerCase() === 't') {
-      toggleAlwaysOnTop();
-      return true;
-    }
-    if (ctrl && !input.alt && !input.shift && (key === 'ArrowUp' || key === 'Up')) {
-      bumpOpacity(0.05);
-      return true;
-    }
-    if (ctrl && !input.alt && !input.shift && (key === 'ArrowDown' || key === 'Down')) {
-      bumpOpacity(-0.05);
-      return true;
-    }
-    if (ctrl && !input.alt && !input.shift && ['+', '=', '-', '_'].includes(key)) return true;
     return false;
   }
 
@@ -383,12 +367,18 @@ if (!gotLock) {
     updateMenus();
   }
 
-  function bumpOpacity(delta) {
-    if (state.mode !== 'transparent') return;
-    state.opacity = logic.stepOpacity(state.opacity, delta);
-    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setOpacity(state.opacity);
+  function applyOpacity(value) {
+    state.opacity = logic.clampOpacity(value);
+    if (state.mode === 'transparent' && mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.setOpacity(state.opacity);
+    }
     saveStateSoon();
     sendChrome();
+  }
+
+  function bumpOpacity(delta) {
+    if (state.mode !== 'transparent') return;
+    applyOpacity(logic.stepOpacity(state.opacity, delta));
   }
 
   function toggleClickThrough() {
@@ -402,9 +392,16 @@ if (!gotLock) {
     }
     saveState();
     notify(state.clickThrough
-      ? 'Tıklama geçişi açık. Kapatmak için Ctrl+Shift+X'
+      ? 'Tıklama geçişi açık. Kapatmak için tepsi simgesine sağ tıklayın'
       : 'Tıklama geçişi kapalı');
+    sendChrome();
     updateMenus();
+  }
+
+  function setBarCollapsed(collapsed) {
+    state.barCollapsed = !!collapsed;
+    saveState();
+    sendChrome();
   }
 
   async function changeRoom() {
@@ -427,7 +424,7 @@ if (!gotLock) {
 
   function viewMenuItems() {
     return logic.MODES.map(mode => ({
-      label: mode.label + '\tCtrl+' + mode.key,
+      label: mode.label,
       type: 'radio',
       checked: state.mode === mode.id,
       click: () => setMode(mode.id, { snap: true, reveal: 'inactive' })
@@ -458,19 +455,19 @@ if (!gotLock) {
           ...viewMenuItems(),
           { type: 'separator' },
           {
-            label: 'Her zaman üstte\tCtrl+T',
+            label: 'Her zaman üstte',
             type: 'checkbox',
             checked: !!state.alwaysOnTop,
             click: () => toggleAlwaysOnTop()
           },
           {
-            label: 'Tıklama geçişi\tCtrl+Shift+X',
+            label: 'Tıklama geçişi',
             type: 'checkbox',
             checked: state.mode === 'transparent' && !!state.clickThrough,
             click: () => toggleClickThrough()
           },
-          { label: 'Opaklığı artır\tCtrl+Yukarı', click: () => bumpOpacity(0.05) },
-          { label: 'Opaklığı azalt\tCtrl+Aşağı', click: () => bumpOpacity(-0.05) }
+          { label: 'Opaklığı artır', click: () => bumpOpacity(0.05) },
+          { label: 'Opaklığı azalt', click: () => bumpOpacity(-0.05) }
         ]
       },
       {
@@ -490,13 +487,11 @@ if (!gotLock) {
                 'Masaüstü ' + app.getVersion(),
                 logic.SITE_URL,
                 '',
-                'Görünüm: Ctrl+0 Normal, Ctrl+1 Kompakt şerit,',
-                'Ctrl+2 Çerçevesiz mini, Ctrl+3 Yarı saydam',
-                'Oyun odaktayken: Ctrl+Alt+0..3',
-                'Her zaman üstte: Ctrl+T',
-                'Opaklık: Ctrl+Yukarı / Ctrl+Aşağı',
-                'Tıklama geçişi: Ctrl+Shift+X',
-                'Siteyi yenile: F5'
+                'Görünüm pencerenin üstündeki şeritten seçilir:',
+                'Normal, Kompakt şerit, Çerçevesiz mini, Yarı saydam.',
+                'Aynı seçenekler Görünüm menüsünde ve tepsi simgesindedir.',
+                'Tıklama geçişi açıkken pencere tıklanamaz;',
+                'kapatmak için tepsi simgesine sağ tıklayın.'
               ].join('\n')
             })
           }
@@ -522,7 +517,7 @@ if (!gotLock) {
         click: () => toggleAlwaysOnTop()
       },
       {
-        label: 'Tıklama geçişi',
+        label: state.clickThrough ? 'Tıklama geçişini kapat' : 'Tıklama geçişi',
         type: 'checkbox',
         checked: state.mode === 'transparent' && !!state.clickThrough,
         click: () => toggleClickThrough()
@@ -557,28 +552,6 @@ if (!gotLock) {
     updateMenus();
   }
 
-  function registerGlobals() {
-    const accelerators = [
-      ['CommandOrControl+Alt+0', 'normal'],
-      ['CommandOrControl+Alt+1', 'compact'],
-      ['CommandOrControl+Alt+2', 'frameless'],
-      ['CommandOrControl+Alt+3', 'transparent']
-    ];
-    for (const [accelerator, mode] of accelerators) {
-      const ok = globalShortcut.register(accelerator, () => {
-        setMode(mode, { snap: true, reveal: 'inactive' });
-      });
-      if (!ok) console.warn('kısayol alınamadı', accelerator);
-    }
-    const click = globalShortcut.register('CommandOrControl+Shift+X', () => toggleClickThrough());
-    if (!click) console.warn('kısayol alınamadı', 'CommandOrControl+Shift+X');
-  }
-
-  function popupViewMenu() {
-    if (!mainWindow || mainWindow.isDestroyed()) return;
-    buildMenu().items.find(item => item.label === 'Görünüm')?.submenu.popup({ window: mainWindow });
-  }
-
   ipcMain.on('mz-hello', event => {
     if (!mainWindow || event.sender !== mainWindow.webContents) return;
     event.sender.send('mz-chrome', chromePayload());
@@ -590,12 +563,18 @@ if (!gotLock) {
     saveStateSoon();
   });
   ipcMain.on('mz-retry', () => loadSite());
-  ipcMain.on('mz-window', (_event, act) => {
-    if (!mainWindow || mainWindow.isDestroyed()) return;
-    if (act === 'close') mainWindow.close();
-    else if (act === 'minimize') mainWindow.minimize();
-    else if (act === 'top') toggleAlwaysOnTop();
-    else if (act === 'menu') popupViewMenu();
+  ipcMain.on('mz-ui', (_event, msg) => {
+    if (!msg || typeof msg !== 'object') return;
+    if (msg.type === 'mode') setMode(msg.mode, { snap: true });
+    else if (msg.type === 'top') toggleAlwaysOnTop();
+    else if (msg.type === 'reload') reloadFromUser();
+    else if (msg.type === 'click') toggleClickThrough();
+    else if (msg.type === 'opacity') applyOpacity(msg.value);
+    else if (msg.type === 'collapse') setBarCollapsed(true);
+    else if (msg.type === 'expand') setBarCollapsed(false);
+    else if (!mainWindow || mainWindow.isDestroyed()) return;
+    else if (msg.type === 'minimize') mainWindow.minimize();
+    else if (msg.type === 'close') mainWindow.close();
   });
 
   app.on('second-instance', (_event, argv) => {
@@ -614,7 +593,6 @@ if (!gotLock) {
   });
 
   app.on('before-quit', () => {
-    globalShortcut.unregisterAll();
     clearInterval(pollTimer);
   });
 
@@ -629,11 +607,10 @@ if (!gotLock) {
     mainWindow = createWindow();
     applyChromeToWindow();
     createTray();
-    registerGlobals();
     updateMenus();
     await loadSite();
     if (state.mode === 'transparent' && state.clickThrough) {
-      notify('Tıklama geçişi açık. Kapatmak için Ctrl+Shift+X');
+      notify('Tıklama geçişi açık. Kapatmak için tepsi simgesine sağ tıklayın');
     }
     updater.start();
     pollTimer = setInterval(pollSite, logic.POLL_MS);

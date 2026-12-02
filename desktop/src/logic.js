@@ -174,6 +174,7 @@ function defaultState() {
     alwaysOnTop: false,
     opacity: OPACITY_DEFAULT,
     clickThrough: false,
+    barCollapsed: false,
     room: '',
     bounds: { normal: null, compact: null, frameless: null, transparent: null }
   };
@@ -191,6 +192,7 @@ function normalizeState(raw) {
     alwaysOnTop: !!raw.alwaysOnTop,
     opacity: clampOpacity(raw.opacity == null ? OPACITY_DEFAULT : raw.opacity),
     clickThrough: !!raw.clickThrough,
+    barCollapsed: !!raw.barCollapsed,
     room: sanitizeRoom(raw.room || ''),
     bounds
   };

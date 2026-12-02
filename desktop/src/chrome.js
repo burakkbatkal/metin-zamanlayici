@@ -56,51 +56,92 @@ html.mz-compact .undo { margin-top: 2px !important; padding: 1px 6px !important;
 html.mz-compact #toast { bottom: 4px !important; padding: 4px 8px !important; font-size: .75rem !important; }
 `;
 
-const FRAMELESS_CSS = `
-html.mz-frameless, html.mz-frameless body { background: #0b0907 !important; }
-html.mz-frameless main { padding-top: 38px !important; }
-#mz-dragbar {
+const BAR_CSS = `
+#mz-bar, #mz-tab {
   position: fixed;
+  z-index: 60;
+  box-sizing: border-box;
+  font: 600 11px/1 "Segoe UI", "Alegreya Sans", sans-serif;
+  user-select: none;
+}
+#mz-bar {
   top: 0; left: 0; right: 0;
-  height: 30px;
-  z-index: 40;
-  display: flex;
+  height: 28px;
+  display: none;
   align-items: center;
-  gap: 8px;
-  padding: 0 6px 0 10px;
-  background: linear-gradient(180deg, #3a2f20, #1a1612);
+  gap: 4px;
+  padding: 0 4px;
+  background: linear-gradient(180deg, rgba(58,47,32,.96), rgba(18,15,12,.94));
   border-bottom: 1px solid #6b5532;
   color: #f3d48a;
-  font: 600 12px/1 "Segoe UI", "Alegreya Sans", sans-serif;
-  -webkit-app-region: drag;
-  user-select: none;
-  box-sizing: border-box;
+  overflow-x: auto;
+  overflow-y: hidden;
 }
-#mz-dragbar * { box-sizing: border-box; }
-#mz-dragbar button {
-  -webkit-app-region: no-drag;
+html.mz-bar-open #mz-bar { display: flex; }
+#mz-bar button, #mz-tab button {
   appearance: none;
+  flex: 0 0 auto;
+  height: 22px;
+  padding: 0 7px;
   border: 1px solid #5c4a2d;
+  border-radius: 4px;
   background: #241e15;
   color: #ead9b3;
-  border-radius: 4px;
-  height: 22px;
-  padding: 0 8px;
   font: inherit;
   cursor: pointer;
+  white-space: nowrap;
 }
-#mz-dragbar button:hover { border-color: #d4a74a; color: #fff3d0; }
-#mz-dragbar .mz-spacer { flex: 1; height: 100%; -webkit-app-region: drag; }
-#mz-dragbar .mz-mode { color: #a8987a; font-weight: 500; }
-#mz-dragbar .mz-op { font-variant-numeric: tabular-nums; color: #f3d48a; }
-#mz-dragbar .mz-on { background: #4e3814; border-color: #d4a74a; color: #fff1c4; }
-#mz-dragbar .mz-close:hover { background: #6b2a2a; border-color: #a44; color: white; }
+#mz-bar button:hover, #mz-tab button:hover { border-color: #d4a74a; color: #fff3d0; }
+#mz-bar button.mz-on { background: #4e3814; border-color: #d4a74a; color: #fff1c4; }
+#mz-bar .mz-opacity {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: #a8987a;
+  white-space: nowrap;
+}
+#mz-bar .mz-opacity[hidden] { display: none; }
+#mz-bar input[type="range"] {
+  width: 72px;
+  height: 16px;
+  margin: 0;
+  accent-color: #d4a74a;
+  cursor: pointer;
+}
+#mz-bar .mz-win { padding: 0 6px; }
+#mz-bar .mz-close:hover { background: #6b2a2a; border-color: #a44; color: white; }
+#mz-tab {
+  top: 4px;
+  right: 4px;
+  display: none;
+  align-items: center;
+  gap: 2px;
+  height: 22px;
+}
+html.mz-bar-collapsed #mz-tab { display: flex; }
+#mz-tab .mz-grip {
+  width: 10px;
+  height: 22px;
+  border-radius: 3px;
+  background: repeating-linear-gradient(180deg, #d4a74a 0 2px, transparent 2px 4px);
+  opacity: .7;
+}
+html.mz-frameless #mz-bar,
+html.mz-frameless #mz-tab .mz-grip { -webkit-app-region: drag; }
+html.mz-frameless #mz-bar button,
+html.mz-frameless #mz-bar label,
+html.mz-frameless #mz-bar input,
+html.mz-frameless #mz-tab button { -webkit-app-region: no-drag; }
 `;
 
 function cssFor(mode) {
-  if (mode === 'compact') return COMPACT_CSS;
-  if (mode === 'frameless' || mode === 'transparent') return FRAMELESS_CSS;
-  return '';
+  const extra = mode === 'compact' ? COMPACT_CSS : '';
+  // After the compact shorthand padding, so the bar does not cover the cards.
+  return BAR_CSS + extra + `
+html.mz-bar-open main { padding-top: 32px !important; }
+html.mz-bar-open.mz-compact main { padding-top: 28px !important; }
+`;
 }
 
 function modeLabel(mode) {
@@ -108,4 +149,4 @@ function modeLabel(mode) {
   return found ? found.label : 'Normal';
 }
 
-module.exports = { COMPACT_CSS, FRAMELESS_CSS, cssFor, modeLabel };
+module.exports = { COMPACT_CSS, BAR_CSS, cssFor, modeLabel };

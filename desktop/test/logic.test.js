@@ -83,6 +83,7 @@ test('state keeps the last room and rejects unknown modes', () => {
   assert.equal(state.room, 'oda9');
   assert.equal(state.opacity, 0.5);
   assert.equal(state.clickThrough, true);
+  assert.equal(state.barCollapsed, false);
   assert.deepEqual(state.bounds.compact, { x: 1, y: 2, width: 900, height: 200 });
   assert.equal(state.bounds.normal, null);
 });
@@ -94,9 +95,10 @@ test('compact css hides chrome and keeps the channel grid', () => {
   }
   assert.match(css, /display:\s*none/);
   assert.match(css, /repeat\(4,/);
-  assert.equal(cssFor('normal'), '');
+  assert.match(cssFor('normal'), /#mz-bar/);
   assert.match(cssFor('frameless'), /-webkit-app-region:\s*drag/);
-  assert.match(cssFor('transparent'), /#mz-dragbar/);
+  assert.match(cssFor('transparent'), /#mz-bar/);
+  assert.match(cssFor('compact'), /mz-bar-open main/);
 });
 
 test('update notification text is the Turkish restart line', () => {
@@ -117,7 +119,7 @@ test('release workflow publishes latest.yml with the Actions token', () => {
   assert.match(workflow, /latest\.yml/);
   assert.match(workflow, /--publish always/);
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '1.1.0');
+  assert.equal(pkg.version, '1.2.0');
   assert.equal(pkg.build.publish.provider, 'github');
   assert.equal(pkg.build.publish.owner, 'burakkbatkal');
   assert.equal(pkg.build.publish.repo, 'metin-zamanlayici');
@@ -129,7 +131,7 @@ test('release workflow publishes latest.yml with the Actions token', () => {
   assert.match(ignore, /dist/);
 });
 
-test('shortcuts map 0..3 to the four view modes', () => {
+test('view modes stay addressable and the shell has no global shortcuts', () => {
   assert.equal(logic.modeFromDigit('0').id, 'normal');
   assert.equal(logic.modeFromDigit('1').label, 'Kompakt şerit');
   assert.equal(logic.modeFromDigit('2').label, 'Çerçevesiz mini');
@@ -138,4 +140,12 @@ test('shortcuts map 0..3 to the four view modes', () => {
   assert.equal(logic.isFramelessMode('transparent'), true);
   assert.equal(logic.isFramelessMode('compact'), false);
   assert.equal(logic.isOverlayMode('compact'), true);
+  const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8');
+  const preload = fs.readFileSync(path.join(__dirname, '..', 'src', 'preload.js'), 'utf8');
+  assert.equal(main.includes('globalShortcut'), false);
+  assert.equal(main.includes('CommandOrControl+Alt'), false);
+  for (const label of ['Normal', 'Kompakt şerit', 'Çerçevesiz mini', 'Yarı saydam', 'Her zaman üstte', 'Yenile', 'Tıklama geçişi', 'Opaklık']) {
+    assert.match(preload, new RegExp(label));
+  }
+  assert.match(main, /Tıklama geçişini kapat/);
 });
