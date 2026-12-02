@@ -79,6 +79,25 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--gold2);outline-
 .clist .nm{flex:1;min-width:0}
 .clist .xy{font-variant-numeric:tabular-nums;color:var(--gold2);font-family:"Cinzel",serif;font-size:.85rem}
 .clist button{padding:3px 8px;font-size:.78rem;flex-shrink:0}
+.exp-box{margin:14px 0 0;border:1px solid var(--bd);border-radius:10px;background:rgba(0,0,0,.18)}
+.exp-box>summary{cursor:pointer;padding:8px 14px;color:var(--gold);font-family:"Cinzel",serif;font-weight:700;letter-spacing:.05em;user-select:none;list-style:none}
+.exp-box>summary::-webkit-details-marker{display:none}
+.exp-box>summary:hover{color:var(--gold2)}
+.exp-box[open]>summary{border-bottom:1px solid var(--bd)}
+.exp-sum{font-family:inherit;font-size:.8rem;font-weight:600;letter-spacing:0;color:var(--mut);margin-left:6px}
+.exp-sum b{color:#7ee2a0}
+.exp-list{padding:6px 12px 8px}
+.exp-row{display:grid;grid-template-columns:minmax(70px,1fr) auto auto 74px;align-items:center;gap:10px;padding:5px 2px;border-bottom:1px solid rgba(74,61,42,.6);font-size:.9rem;font-variant-numeric:tabular-nums}
+.exp-row:last-child{border-bottom:0}
+.exp-nm{font-weight:700;color:var(--tx)}
+.exp-nm small{display:block;font-weight:600;font-size:.74rem;color:var(--mut)}
+.exp-gain{font-weight:800;color:#7ee2a0;text-align:right}
+.exp-gain small{display:block;font-weight:600;font-size:.7rem;color:var(--mut)}
+.exp-at{font-size:.74rem;color:var(--mut);text-align:right}
+.exp-spark{display:flex;align-items:flex-end;gap:2px;height:22px}
+.exp-spark i{display:block;width:8px;min-height:2px;border-radius:2px 2px 0 0;background:rgba(126,226,160,.45)}
+.exp-spark i.td{background:#7ee2a0;box-shadow:0 0 6px rgba(126,226,160,.7)}
+.exp-empty{padding:6px 2px;font-size:.85rem;color:var(--mut)}
 #toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:linear-gradient(180deg,#3a2f20,#251e15);border:1px solid var(--gold);color:var(--gold2);padding:10px 16px;border-radius:8px;font-weight:600;display:none;max-width:90vw;box-shadow:0 8px 24px rgba(0,0,0,.6)}
 .hdr{display:flex;align-items:center;justify-content:center;gap:10px 14px;flex-wrap:wrap;margin:0 0 6px}
 .hdr h1{margin:0}
@@ -88,6 +107,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--gold2);outline-
 .pres-btn.on{background:linear-gradient(180deg,#7a5a22,#4e3814);border-color:var(--gold);color:#fff1c4;font-weight:700;box-shadow:0 0 12px rgba(212,167,74,.35)}
 .pres-count{color:var(--mut);font-size:.85rem;white-space:nowrap;user-select:none}
 .pres-count.is-zero{opacity:.4}
+.sub .ingame{color:#7ee2a0;font-weight:700}
 .maint-btn{border-radius:999px;padding:5px 10px;font-size:.82rem;letter-spacing:.02em;background:linear-gradient(180deg,#2a2620,#1a1713);border-color:#5a5246;color:#b8ad98;white-space:nowrap}
 .maint-btn:hover{border-color:var(--gold);color:#fff3d0}
 .maint-hint{display:none;margin:0 0 8px;font-size:.78rem;color:var(--gold2);text-align:center;position:relative;line-height:1.35}
@@ -135,6 +155,10 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--gold2);outline-
   <details class="coords">
     <summary>📍 Koordinatlar</summary>
     <ul class="clist" id="clist"></ul>
+  </details>
+  <details class="exp-box" id="expBox">
+    <summary>📈 EXP <span class="exp-sum" id="expSum">veri bekleniyor</span></summary>
+    <div class="exp-list" id="expList"><div class="exp-empty">Henüz okuma yok.</div></div>
   </details>
   <section class="set">
     <label>Döngü (dk) <input id="iv" type="number" min="0.5" max="120" step="0.05"></label>
@@ -258,6 +282,7 @@ function updatePresCount(val) {
     });
   }
   renderPresCount(n);
+  renderWho();
 }
 function touchPresAct() {
   lastPresAct = Date.now();
@@ -279,17 +304,120 @@ function startHeartbeat() {
   presHeartTimer = setInterval(() => {
     if (!presOn) return;
     presLast = Date.now();
+    if (appInGame()) lastPresAct = presLast;
     savePresLocal();
     writePresence();
   }, PRES_HEART);
 }
 function writePresence() {
   const data = { on: true, start: presStart, last: presLast };
+  if (appInGame()) { data.ingame = true; data.name = appName() || 'Oyuncu'; }
   if (presRef) return presRef.child(deviceId()).set(data).catch(() => {});
   return fetch(presUrl('rooms/_presence_' + ROOM + '/' + deviceId()), {
     method: 'PUT', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data), keepalive: true
   }).catch(() => {});
+}
+// ---- Masaüstü uygulaması: oyun penceresi açık mı (uygulama sadece pencere başlığına bakar) ----
+let presAuto = false;
+function appInGame() { try { return !!(window.mzApp && window.mzApp.inGame()); } catch (e) { return false; } }
+function appName() {
+  try { return String((window.mzApp && window.mzApp.playerName()) || '').slice(0, 20); } catch (e) { return ''; }
+}
+function onAppGame() {
+  const g = appInGame();
+  if (g && !presOn) { presAuto = true; openPresence(); }
+  else if (!g && presOn && presAuto) { presAuto = false; closePresence('game'); }
+  else if (presOn) writePresence();
+}
+window.addEventListener('mz-ingame', onAppGame);
+function esc(t) { return String(t).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch])); }
+function ingameNames(val) {
+  const now = Date.now(), names = [];
+  Object.keys(val || {}).forEach(k => {
+    const p = val[k];
+    if (p && p.on !== false && p.ingame && p.last && (now - p.last) <= PRES_ALIVE) names.push(String(p.name || 'biri').slice(0, 20));
+  });
+  return names;
+}
+let whoOn = 0, whoVis = 0, whoUsr = 0;
+function renderWho() {
+  const who = document.getElementById('who');
+  if (!who) return;
+  const names = ingameNames(presSnap);
+  who.innerHTML = '<b>' + whoOn + '</b> kişi şu an açık' +
+    (names.length ? ' &middot; <span class="ingame">🎮 ' + names.map(esc).join(', ') + ' oyunda</span>' : '') +
+    ' &middot; <b>' + whoUsr + '</b> farklı kişi &middot; <b>' + whoVis + '</b> toplam giriş';
+}
+// ---- EXP (salt okunur; okumaları exp-takip/push.js yazar: rooms/_exp_<oda>/readings) ----
+const EXP_PATH = 'rooms/_exp_' + ROOM + '/readings';
+const EXP_TZ = 3 * 3600 * 1000; // İstanbul, sabit UTC+3
+const EXP_DAYS = 7;
+let expReadings = [];
+const expDay = t => Math.floor((t + EXP_TZ) / 86400000);
+function expClock(t) {
+  const d = new Date(t + EXP_TZ), p = n => String(n).padStart(2, '0');
+  const hm = p(d.getUTCHours()) + ':' + p(d.getUTCMinutes());
+  const diff = expDay(Date.now()) - expDay(t);
+  return diff === 0 ? hm : diff === 1 ? 'dün ' + hm : p(d.getUTCDate()) + '.' + p(d.getUTCMonth() + 1) + ' ' + hm;
+}
+function fmtExp(n) {
+  const a = Math.abs(n), f = (v, k) => (v).toFixed(k).replace('.', ',');
+  if (a >= 1e9) return f(n / 1e9, 2) + ' B';
+  if (a >= 1e6) return f(n / 1e6, 1) + ' M';
+  if (a >= 1e3) return Math.round(n / 1e3) + ' K';
+  return String(Math.round(n));
+}
+// Seviye atlayınca exp sıfırlanır: o adımda yeni exp sayılır (atlanan seviyenin kalanı bilinmez).
+function expGain(list) {
+  let gain = 0, up = 0;
+  for (let i = 1; i < list.length; i++) {
+    const a = list[i - 1], b = list[i];
+    if (b.level === a.level) gain += Math.max(0, b.exp - a.exp);
+    else if (b.level > a.level) { up += b.level - a.level; gain += Math.max(0, b.exp); }
+  }
+  return { gain, up };
+}
+function expStats(readings, now) {
+  const today = expDay(now), by = {};
+  readings.forEach(r => { (by[r.name] = by[r.name] || []).push(r); });
+  const prefer = { Tibax: 0, Dose: 1 };
+  return Object.keys(by).sort((a, b) => (prefer[a] ?? 100) - (prefer[b] ?? 100) || a.localeCompare(b, 'tr')).map(name => {
+    const list = by[name].sort((a, b) => a.t - b.t), days = {};
+    list.forEach(r => { (days[expDay(r.t)] = days[expDay(r.t)] || []).push(r); });
+    const spark = [];
+    for (let d = today - EXP_DAYS + 1; d <= today; d++) spark.push(days[d] ? expGain(days[d]).gain : 0);
+    const t = expGain(days[today] || []);
+    return { name, last: list[list.length - 1], gain: t.gain, up: t.up, hasToday: !!days[today], spark };
+  });
+}
+function renderExp() {
+  const box = document.getElementById('expList'), sum = document.getElementById('expSum');
+  if (!box || !sum) return;
+  const stats = expStats(expReadings, Date.now());
+  if (!stats.length) { box.innerHTML = '<div class="exp-empty">Henüz okuma yok.</div>'; sum.textContent = 'veri bekleniyor'; return; }
+  sum.innerHTML = 'bugün ' + stats.map(s => esc(s.name) + ' <b>+' + fmtExp(s.gain) + '</b>').join(' &middot; ');
+  box.innerHTML = stats.map(s => {
+    const max = Math.max(1, ...s.spark);
+    const bars = s.spark.map((g, i) => '<i' + (i === s.spark.length - 1 ? ' class="td"' : '') + ' style="height:' + Math.max(2, Math.round(g / max * 22)) + 'px" title="' + fmtExp(g) + '"></i>').join('');
+    return '<div class="exp-row">' +
+      '<span class="exp-nm">' + esc(s.name) + '<small>Lv ' + s.last.level + ' &middot; #' + s.last.rank + '</small></span>' +
+      '<span class="exp-gain">+' + fmtExp(s.gain) + '<small>' + (s.up ? '▲' + s.up + ' Lv bugün' : (s.hasToday ? 'bugün' : 'bugün okuma yok')) + '</small></span>' +
+      '<span class="exp-spark" title="son 7 gün">' + bars + '</span>' +
+      '<span class="exp-at">son okuma<br>' + expClock(s.last.t) + '</span></div>';
+  }).join('');
+}
+function watchExp(db) {
+  const box = document.getElementById('expBox');
+  try { if (localStorage.getItem('metin-exp-open') === '1') box.open = true; } catch (e) {}
+  box.addEventListener('toggle', () => { try { localStorage.setItem('metin-exp-open', box.open ? '1' : '0'); } catch (e) {} });
+  db.ref(EXP_PATH).orderByChild('t').startAt(Date.now() - (EXP_DAYS + 1) * 86400000).on('value', s => {
+    expReadings = Object.values(s.val() || {}).filter(r => r && typeof r.t === 'number' && r.name &&
+      Number.isFinite(Number(r.exp)) && Number.isFinite(Number(r.level)))
+      .map(r => ({ t: r.t, name: String(r.name).slice(0, 20), rank: Number(r.rank) || 0, level: Number(r.level), exp: Number(r.exp) }));
+    renderExp();
+  });
+  setInterval(renderExp, 60 * 1000);
 }
 function sessionKey(start) { return deviceId() + '_' + start; }
 function writeSession(start, end, beacon) {
@@ -444,6 +572,7 @@ function startSync() {
     firebase.initializeApp(FB_CONFIG);
     const db = firebase.database();
     roomRef = db.ref('rooms/' + ROOM);
+    watchExp(db);
     const STAT = db.ref('rooms/_stat_' + ROOM), TS = firebase.database.ServerValue.TIMESTAMP;
     const me = STAT.child('online').push();
     const uid = deviceId();
@@ -454,12 +583,10 @@ function startSync() {
     presRef.on('value', s => { presSnap = s.val(); updatePresCount(presSnap); });
     setInterval(() => updatePresCount(presSnap), 15000);
     recoverPresence();
-    let on = 0, vis = 0, usr = 0;
-    const who = document.getElementById('who');
-    const showWho = () => { who.innerHTML = '<b>' + on + '</b> kişi şu an açık &middot; <b>' + usr + '</b> farklı kişi &middot; <b>' + vis + '</b> toplam giriş'; };
-    STAT.child('online').on('value', x => { on = x.numChildren(); showWho(); });
-    STAT.child('visits').on('value', x => { vis = x.val() || 0; showWho(); });
-    STAT.child('users').on('value', x => { usr = x.numChildren(); showWho(); });
+    STAT.child('online').on('value', x => { whoOn = x.numChildren(); renderWho(); });
+    STAT.child('visits').on('value', x => { whoVis = x.val() || 0; renderWho(); });
+    STAT.child('users').on('value', x => { whoUsr = x.numChildren(); renderWho(); });
+    setTimeout(onAppGame, 1500);
     db.ref('.info/connected').on('value', s => {
       if (s.val()) { me.onDisconnect().remove(); me.set(TS); }
       st.innerHTML = 'Ortak oda: <b>' + ROOM + '</b> &middot; ' + (s.val() ? 'bağlı, herkes aynı veriyi görüyor' : 'bağlantı yok, tekrar deneniyor…');
@@ -983,6 +1110,7 @@ function tick() {
 CH.forEach(renderLog);
 document.getElementById('presBtn').addEventListener('click', () => {
   touchPresAct();
+  presAuto = false;
   if (presOn) closePresence('click');
   else openPresence();
 });
