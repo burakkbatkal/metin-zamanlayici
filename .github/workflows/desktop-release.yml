@@ -29,6 +29,26 @@ jobs:
       - name: Install
         run: npm ci
 
+      # electron-builder publishes the NSIS and portable files in parallel. When the
+      # release does not exist yet, both try to create it at the same moment and one
+      # fails with 422 "Published releases must have a valid tag" (seen on workflow_dispatch).
+      # Create the release once, up front, so every publisher only uploads to it.
+      - name: Make sure the release exists
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $version = node -p "require('./package.json').version"
+          if ("${{ github.ref_type }}" -eq "tag") { $tag = "${{ github.ref_name }}" } else { $tag = "v$version" }
+          $existing = @(gh release list --repo "${{ github.repository }}" --limit 100 --json tagName | ConvertFrom-Json | ForEach-Object { $_.tagName })
+          if ($existing -contains $tag) {
+            Write-Host "release $tag already exists"
+          } else {
+            Write-Host "creating release $tag at ${{ github.sha }}"
+            gh release create $tag --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "$tag" --notes "Metin Zamanlayıcı masaüstü $tag"
+            if ($LASTEXITCODE -ne 0) { throw "could not create release $tag" }
+          }
+
       - name: Build and publish Windows installers
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
