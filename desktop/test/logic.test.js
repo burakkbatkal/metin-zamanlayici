@@ -123,7 +123,7 @@ test('update notification text is the Turkish restart line', () => {
   assert.match(updater, /runStartup/);
   assert.match(updater, /autoInstallOnAppQuit\s*=\s*true/);
   assert.match(updater, /UPDATE_NOTIFICATION/);
-  assert.match(updater, /quitAndInstall\(true,\s*true\)/);
+  assert.match(updater, /quitAndInstall\(false,\s*true\)/);
 });
 
 test('release workflow publishes latest.yml with the Actions token', () => {
@@ -135,7 +135,7 @@ test('release workflow publishes latest.yml with the Actions token', () => {
   assert.match(workflow, /latest\.yml/);
   assert.match(workflow, /--publish always/);
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '1.4.2');
+  assert.equal(pkg.version, '1.5.0');
   assert.equal(pkg.build.publish.provider, 'github');
   assert.equal(pkg.build.publish.owner, 'burakkbatkal');
   assert.equal(pkg.build.publish.repo, 'metin-zamanlayici');
@@ -174,7 +174,7 @@ test('launcher download status is Turkish with percent, MB and speed', () => {
     bytesPerSecond: 4.1 * 1024 * 1024
   });
   assert.equal(status.stage, 'downloading');
-  assert.equal(status.text, 'Yeni sürüm indiriliyor (1.4.0)');
+  assert.equal(status.text, '1.4.0 indiriliyor (116,2 MB)');
   assert.equal(status.detail, '%42  ·  52,3 / 116,2 MB  ·  4,1 MB/sn');
   assert.equal(Math.round(status.percent), 43);
 });
@@ -504,7 +504,10 @@ test('rows are read from the site cards in the main window and sorted by next sp
   assert.deepEqual(miniRows(null), []);
   // read-only: the shell never clicks the site's buttons and has no database code
   assert.equal(/firebase/i.test(preload), false);
-  assert.equal(/\.click\(\)|dispatchEvent/.test(preload), false);
+  assert.equal(/\.click\(\)/.test(preload), false);
+  // the only event the preload fires is the plain 'mz-ingame' notice for the site
+  const fired = preload.match(/dispatchEvent\([^)]*\)\)?/g) || [];
+  assert.deepEqual(fired, ["dispatchEvent(new Event('mz-ingame'))"]);
   assert.match(preload, /ipcRenderer\.send\('mz-rows'/);
   assert.match(preload, /data-act="panel"/);
   assert.match(preload, />Sıra paneli</);
@@ -572,4 +575,99 @@ test('release workflow creates the release first so parallel publishers do not r
   assert.match(workflow, /github\.ref_type/);
   assert.match(workflow, /tags:[\s\S]*v\*/);
   assert.match(workflow, /startsWith\(github\.ref, 'refs\/tags\/v'\)/);
+});
+
+
+// ---- 1.5.0 ----
+
+test('1.5.0 panel badges: SIRADAKİ first timed row, SON ÇIKAN last timed row', () => {
+  const rows = [{ secs: 10 }, { secs: 100 }, { secs: 200 }, { secs: null }];
+  assert.deepEqual(logic.panelBadges(rows), { next: 0, last: 2 });
+  assert.deepEqual(logic.panelBadges([{ secs: 5 }]), { next: 0, last: -1 });
+  assert.deepEqual(logic.panelBadges([]), { next: -1, last: -1 });
+  assert.deepEqual(logic.panelBadges(null), { next: -1, last: -1 });
+  const html = fs.readFileSync(path.join(__dirname, '..', 'src', 'panel.html'), 'utf8');
+  assert.match(html, /SON ÇIKAN/);
+  assert.match(html, /SIRADAKİ/);
+});
+
+test('1.5.0 panel opacity snaps to 30/50/70/85/100 and is remembered', () => {
+  assert.deepEqual(logic.PANEL_OPACITIES, [0.3, 0.5, 0.7, 0.85, 1]);
+  assert.equal(logic.normalizePanelOpacity(undefined), logic.PANEL_OPACITY_DEFAULT);
+  assert.equal(logic.normalizePanelOpacity('x'), logic.PANEL_OPACITY_DEFAULT);
+  assert.equal(logic.normalizePanelOpacity(0.84), 0.85);
+  assert.equal(logic.normalizePanelOpacity(0.1), 0.3);
+  assert.equal(logic.normalizePanelOpacity(5), 1);
+  assert.equal(logic.normalizeState({ panelOpacity: 0.7 }).panelOpacity, 0.7);
+  assert.equal(logic.normalizeState({}).panelOpacity, logic.PANEL_OPACITY_DEFAULT);
+  const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8');
+  assert.match(main, /setPanelOpacity/);
+});
+
+test('1.5.0 player name is cleaned and remembered', () => {
+  assert.equal(logic.sanitizeName('  Burak   Ç. <script>  '), 'Burak Ç. script');
+  assert.equal(logic.sanitizeName('a'.repeat(40)).length, 20);
+  assert.equal(logic.sanitizeName(null), '');
+  assert.equal(logic.normalizeState({ playerName: 'Kılıç<>' }).playerName, 'Kılıç');
+});
+
+test('1.5.0 game is found only by window title (HardMt2) in tasklist output', () => {
+  assert.equal(logic.isGameTitle('HardMt2 - Burak'), true);
+  assert.equal(logic.isGameTitle('hardmt2'), true);
+  assert.equal(logic.isGameTitle('Metin2'), false);
+  const out = [
+    '"explorer.exe","1234","Console","1","80.000 K","Running","PC\\burak","0:00:10","Program Manager"',
+    '"HardMt2.bin","4321","Console","1","400.000 K","Running","PC\\burak","0:05:00","HardMt2"',
+    ''
+  ].join('\r\n');
+  assert.equal(logic.tasklistHasGame(out), true);
+  assert.equal(logic.tasklistHasGame(out.replace(/"HardMt2"/, '"N/A"')), false);
+  assert.equal(logic.tasklistHasGame(''), false);
+  assert.equal(logic.GAME_POLL_MS, 15000);
+  const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8');
+  assert.match(main, /tasklist\.exe/);
+  assert.match(main, /setInterval\(pollGame, logic\.GAME_POLL_MS\)/);
+  // no game memory, packets, injection or global key hooks
+  assert.equal(/ReadProcessMemory|pcap|globalShortcut|robotjs|ffi-napi/.test(main), false);
+});
+
+test('1.5.0 app tells the site about the game through a read-only bridge', () => {
+  const preload = fs.readFileSync(path.join(__dirname, '..', 'src', 'preload.js'), 'utf8');
+  assert.match(preload, /exposeInMainWorld\('mzApp'/);
+  assert.match(preload, /inGame: \(\) => appGame\.inGame/);
+  assert.equal(/firebase|\.ref\(/i.test(preload), false);
+});
+
+test('1.5.0 launcher download is shown for at least 2.5 s', () => {
+  assert.equal(logic.LAUNCHER_MIN_DOWNLOAD_MS, 2500);
+  assert.equal(logic.shownPercent(100, 0), 0);
+  assert.equal(logic.shownPercent(100, 1250), 50);
+  assert.equal(logic.shownPercent(100, 2500), 100);
+  assert.equal(logic.shownPercent(40, 2500), 40);
+  assert.equal(logic.shownPercent(80, 99999, 0), 80);
+});
+
+test('1.5.0 Yenilikler come from release notes, else the local changelog', () => {
+  assert.deepEqual(logic.notesForVersion('1.5.0', '<ul><li>Bir</li><li>İki</li></ul>').slice(0, 2), ['• Bir', '• İki']);
+  const local = logic.notesForVersion('1.5.0', null);
+  assert.ok(local.length >= 2);
+  assert.ok(local.every(line => line.startsWith('• ')));
+  assert.deepEqual(logic.notesForVersion('0.0.1', ''), []);
+  const html = fs.readFileSync(path.join(__dirname, '..', 'src', 'launcher.html'), 'utf8');
+  assert.match(html, /Yenilikler/);
+});
+
+test('1.5.0 ask window replaces window.prompt', () => {
+  const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8');
+  assert.equal(/prompt\(/.test(main), false);
+  assert.match(main, /askText\(/);
+  const html = fs.readFileSync(path.join(__dirname, '..', 'src', 'ask.html'), 'utf8');
+  assert.match(html, /script-src 'unsafe-inline'/);
+  assert.match(html, /Vazgeç/);
+});
+
+test('1.5.0 strip keeps the site EXP box visible and compact', () => {
+  const { STRIP_CSS } = require('../src/chrome');
+  assert.match(STRIP_CSS, /html\.mz-strip \.exp-box \{/);
+  assert.equal(/\.exp-box[^{]*\{[^}]*display:\s*none/.test(STRIP_CSS), false);
 });
