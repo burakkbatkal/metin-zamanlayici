@@ -17,7 +17,8 @@ const MODES = [
   { id: 'normal', label: 'Normal', key: '0' },
   { id: 'compact', label: 'Kompakt şerit', key: '1' },
   { id: 'frameless', label: 'Çerçevesiz mini', key: '2' },
-  { id: 'transparent', label: 'Yarı saydam', key: '3' }
+  { id: 'transparent', label: 'Yarı saydam', key: '3' },
+  { id: 'mini', label: 'Mini sıra', key: '4' }
 ];
 
 const MODE_IDS = MODES.map(mode => mode.id);
@@ -83,11 +84,17 @@ function shouldShowOffline(errorCode, isMainFrame) {
 }
 
 function isFramelessMode(mode) {
-  return mode === 'frameless' || mode === 'transparent';
+  return mode === 'frameless' || mode === 'transparent' || mode === 'mini';
 }
 
 function isOverlayMode(mode) {
-  return mode === 'compact' || mode === 'frameless' || mode === 'transparent';
+  return mode === 'compact' || mode === 'frameless' || mode === 'transparent' || mode === 'mini';
+}
+
+/** Windows that need a different BrowserWindow: framed, plain frameless, or the see-through mini list. */
+function windowKind(mode) {
+  if (mode === 'mini') return 'mini';
+  return isFramelessMode(mode) ? 'frameless' : 'framed';
 }
 
 function modeFromDigit(key) {
@@ -143,13 +150,15 @@ function centeredBounds(workArea, width, height) {
   };
 }
 
-const STRIP_DEFAULT_HEIGHT = 110;
-const STRIP_MAX_HEIGHT = 160;
+const STRIP_DEFAULT_HEIGHT = 230;
+const STRIP_MAX_HEIGHT = 420;
+const STRIP_MIN_CONTENT = 72;
 
 /**
  * Thin strip at the top-right of the work area.
  * Width defaults to half the work area (two game clients side by side).
- * Height defaults to ~110px. A short saved height is kept; a tall one is not.
+ * Height defaults to ~230px incl. window frame (countdowns, time boxes, buttons, next-line). A saved
+ * height up to STRIP_MAX_HEIGHT is kept; a taller one is not.
  */
 function compactBounds(workArea, saved) {
   const minWidth = Math.min(640, workArea.width);
@@ -166,10 +175,127 @@ function compactBounds(workArea, saved) {
   };
 }
 
+/**
+ * Bounds for a strip mode (compact / frameless).
+ * The player's saved position is kept when it is still on a display; the strip
+ * snaps to the top-right only when asked to (snap) or when nothing usable is saved.
+ */
+function stripBounds(workArea, saved, workAreas, snap) {
+  const usable = !!saved && Number(saved.height) <= STRIP_MAX_HEIGHT && isBoundsOnScreen(saved, workAreas);
+  if (snap || !usable) {
+    return compactBounds(workArea, usable ? saved : { width: saved && saved.width });
+  }
+  return { x: saved.x, y: saved.y, width: saved.width, height: saved.height };
+}
+
+/**
+ * New bounds after the page reported its content height.
+ * Only the height changes: x, y and width stay where the player put them.
+ * If the taller strip would run off the bottom of the work area it moves up just enough.
+ */
+function fitBounds(bounds, contentHeight, frameExtra, workArea) {
+  const measured = Math.round(Number(contentHeight));
+  if (!Number.isFinite(measured) || measured < 48 || !bounds) return null;
+  const content = clamp(measured, STRIP_MIN_CONTENT, STRIP_MAX_HEIGHT);
+  const extra = Math.max(0, Number(frameExtra) || 0);
+  const height = Math.min(content + extra, workArea.height);
+  let y = bounds.y;
+  const bottom = workArea.y + workArea.height;
+  if (y + height > bottom) y = Math.max(workArea.y, bottom - height);
+  return { x: bounds.x, y, width: bounds.width, height };
+}
+
+function isStripMode(mode) {
+  return mode === 'compact' || mode === 'frameless';
+}
+
+/** Which state field holds the opacity for a mode (normal has none). */
+function opacityField(mode) {
+  if (mode === 'transparent') return 'opacity';
+  if (isStripMode(mode)) return 'stripOpacity';
+  return null;
+}
+
+function modeOpacity(state) {
+  const field = opacityField(state && state.mode);
+  if (!field) return 1;
+  return clampOpacity(state[field] == null ? (field === 'stripOpacity' ? 1 : OPACITY_DEFAULT) : state[field]);
+}
+
+/**
+ * Digit shortcut 0-3 for the four views.
+ * Returns the mode, or null for anything else: other keys, modifiers, key repeat,
+ * or while the player is typing in a field on the page.
+ */
+function digitShortcut(input, typing) {
+  if (!input || input.type !== 'keyDown' || typing) return null;
+  if (input.isAutoRepeat || input.control || input.meta || input.alt || input.shift) return null;
+  return modeFromDigit(input.key);
+}
+
+const MINI_WIDTH = 220;
+const MINI_DEFAULT_HEIGHT = 120;
+const MINI_MARGIN = 16;
+
+/**
+ * Mini sıra: small see-through list. Default is the lower-left of the work area
+ * (over a windowed game). The saved position is kept when it is still on a display;
+ * width is fixed, height auto-fits to the four rows.
+ */
+function miniBounds(workArea, saved, workAreas, snap) {
+  const height = clamp(Math.round((saved && Number(saved.height)) || MINI_DEFAULT_HEIGHT), 60, Math.min(220, workArea.height));
+  const width = Math.min(MINI_WIDTH, workArea.width);
+  const usable = !!saved && isBoundsOnScreen(saved, workAreas);
+  if (usable && !snap) return { x: saved.x, y: saved.y, width, height };
+  return {
+    x: Math.round(workArea.x + MINI_MARGIN),
+    y: Math.round(workArea.y + workArea.height - height - MINI_MARGIN),
+    width,
+    height
+  };
+}
+
+/** Window bounds while the handle is dragged: same size, moved by the cursor delta. */
+function dragBounds(start, from, to) {
+  return {
+    x: Math.round(start.x + (to.x - from.x)),
+    y: Math.round(start.y + (to.y - from.y)),
+    width: start.width,
+    height: start.height
+  };
+}
+
+/** Keeps a whole (small) window inside a work area. */
+function clampIntoArea(bounds, area) {
+  const width = Math.min(bounds.width, area.width);
+  const height = Math.min(bounds.height, area.height);
+  return {
+    x: clamp(bounds.x, area.x, area.x + area.width - width),
+    y: clamp(bounds.y, area.y, area.y + area.height - height),
+    width,
+    height
+  };
+}
+
+/** Click-through is on in Yarı saydam (opt-in) and Mini sıra (default on). */
+function wantsClickThrough(state) {
+  if (!state) return false;
+  if (state.mode === 'transparent') return !!state.clickThrough;
+  if (state.mode === 'mini') return state.miniClickThrough !== false;
+  return false;
+}
+
+/** Mini sıra stays clickable while the pointer is on the drag handle or dragging. */
+function ignoreMouse(state, overHandle, dragging) {
+  if (!wantsClickThrough(state)) return false;
+  return !(state.mode === 'mini' && (overHandle || dragging));
+}
+
 function defaultBounds(mode, workArea) {
   if (mode === 'compact') return compactBounds(workArea, null);
   if (mode === 'frameless') return compactBounds(workArea, null);
   if (mode === 'transparent') return centeredBounds(workArea, 720, 480);
+  if (mode === 'mini') return miniBounds(workArea, null, [workArea], false);
   return centeredBounds(workArea, 1100, 800);
 }
 
@@ -178,10 +304,12 @@ function defaultState() {
     mode: 'normal',
     alwaysOnTop: false,
     opacity: OPACITY_DEFAULT,
+    stripOpacity: 1,
     clickThrough: false,
+    miniClickThrough: true,
     barCollapsed: false,
     room: '',
-    bounds: { normal: null, compact: null, frameless: null, transparent: null }
+    bounds: { normal: null, compact: null, frameless: null, transparent: null, mini: null }
   };
 }
 
@@ -196,7 +324,9 @@ function normalizeState(raw) {
     mode: MODE_IDS.includes(raw.mode) ? raw.mode : 'normal',
     alwaysOnTop: !!raw.alwaysOnTop,
     opacity: clampOpacity(raw.opacity == null ? OPACITY_DEFAULT : raw.opacity),
+    stripOpacity: clampOpacity(raw.stripOpacity == null ? 1 : raw.stripOpacity),
     clickThrough: !!raw.clickThrough,
+    miniClickThrough: raw.miniClickThrough !== false,
     barCollapsed: !!raw.barCollapsed,
     room: sanitizeRoom(raw.room || ''),
     bounds
@@ -279,6 +409,22 @@ module.exports = {
   isBoundsOnScreen,
   centeredBounds,
   compactBounds,
+  stripBounds,
+  windowKind,
+  miniBounds,
+  dragBounds,
+  clampIntoArea,
+  wantsClickThrough,
+  ignoreMouse,
+  MINI_WIDTH,
+  MINI_DEFAULT_HEIGHT,
+  fitBounds,
+  isStripMode,
+  opacityField,
+  modeOpacity,
+  digitShortcut,
+  STRIP_DEFAULT_HEIGHT,
+  STRIP_MAX_HEIGHT,
   defaultBounds,
   defaultState,
   normalizeState

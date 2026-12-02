@@ -13,6 +13,10 @@ app.setAppUserModelId('io.github.burakkbatkal.metin-zamanlayici');
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 // Covered overlay windows otherwise have their timers frozen.
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
+// Site time boxes are <input type="time">, which follow Chromium's locale.
+// tr-TR is a 24-hour locale, so they always show 14:05:30, never AM/PM.
+// The site's own hms() already uses getHours() (0-23); this only affects the inputs.
+app.commandLine.appendSwitch('lang', 'tr-TR');
 
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
@@ -30,6 +34,9 @@ if (!gotLock) {
   let pollTimer = null;
   let saveTimer = null;
   let modeQueue = Promise.resolve();
+  let typing = false;
+  let miniHover = false;
+  let miniDrag = null;
 
   const statePath = () => path.join(app.getPath('userData'), 'window-state.json');
   const iconFile = () => path.join(__dirname, '..', 'assets', 'icon.png');
@@ -73,16 +80,19 @@ if (!gotLock) {
   function computeBounds(snap) {
     const area = targetWorkArea();
     const saved = state.bounds[state.mode];
-    const strip = isStripMode(state.mode);
-    const short = saved && saved.height <= 180 && logic.isBoundsOnScreen(saved, workAreas());
-    if (strip && (snap || !short)) {
-      return logic.compactBounds(area, short ? saved : { width: saved && saved.width });
+    if (state.mode === 'mini') {
+      return logic.miniBounds(area, saved, workAreas(), !!snap);
+    }
+    if (isStripMode(state.mode)) {
+      // Keeps the player's own position; snaps to the top-right only on request.
+      return logic.stripBounds(area, saved, workAreas(), !!snap);
     }
     if (logic.isBoundsOnScreen(saved, workAreas())) return saved;
     return logic.defaultBounds(state.mode, area);
   }
 
   function windowMinSize() {
+    if (state.mode === 'mini') return [160, 60];
     if (isStripMode(state.mode)) return [640, 80];
     return [360, 240];
   }
@@ -92,9 +102,9 @@ if (!gotLock) {
       mode: state.mode,
       label: modeLabel(state.mode),
       css: cssFor(state.mode),
-      opacity: state.opacity,
+      opacity: logic.modeOpacity(state),
       alwaysOnTop: state.alwaysOnTop,
-      clickThrough: state.mode === 'transparent' && state.clickThrough,
+      clickThrough: logic.wantsClickThrough(state),
       barCollapsed: !!state.barCollapsed
     };
   }
@@ -120,13 +130,18 @@ if (!gotLock) {
     mainWindow.setBounds(bounds);
     state.bounds[state.mode] = bounds;
     mainWindow.setAlwaysOnTop(!!state.alwaysOnTop, 'screen-saver');
-    mainWindow.setOpacity(state.mode === 'transparent' ? state.opacity : 1);
-    const pass = state.mode === 'transparent' && state.clickThrough;
-    mainWindow.setIgnoreMouseEvents(pass, { forward: true });
+    mainWindow.setOpacity(logic.modeOpacity(state));
+    applyMouse();
     mainWindow.setMaximizable(state.mode === 'normal');
     mainWindow.setFullScreenable(false);
     mainWindow.setMenuBarVisibility(state.mode === 'normal');
     mainWindow.autoHideMenuBar = state.mode !== 'normal';
+  }
+
+  /** Click-through: forward:true keeps mouse-move events flowing so the mini handle can wake the window. */
+  function applyMouse() {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    mainWindow.setIgnoreMouseEvents(logic.ignoreMouse(state, miniHover, !!miniDrag), { forward: true });
   }
 
   function rememberBounds() {
@@ -140,11 +155,19 @@ if (!gotLock) {
 
   function createWindow() {
     const framed = !logic.isFramelessMode(state.mode);
+    const kind = logic.windowKind(state.mode);
+    const mini = kind === 'mini';
     const win = new BrowserWindow({
       show: false,
       frame: framed,
-      thickFrame: true,
-      backgroundColor: '#0b0907',
+      // Mini sıra: truly see-through, no shadow, off the taskbar, never steals focus from the game.
+      transparent: mini,
+      hasShadow: !mini,
+      resizable: !mini,
+      skipTaskbar: mini,
+      focusable: !mini,
+      thickFrame: !mini,
+      backgroundColor: mini ? '#00000000' : '#0b0907',
       title: logic.APP_TITLE,
       icon: iconFile(),
       autoHideMenuBar: state.mode !== 'normal',
@@ -161,7 +184,7 @@ if (!gotLock) {
         autoplayPolicy: 'no-user-gesture-required'
       }
     });
-    win.__framed = framed;
+    win.__kind = kind;
     win.webContents.setBackgroundThrottling(false);
     win.webContents.setVisualZoomLevelLimits(1, 1).catch(() => {});
     win.on('resize', rememberBounds);
@@ -172,6 +195,8 @@ if (!gotLock) {
         saveState();
       }
     });
+    win.webContents.on('did-start-navigation', () => { typing = false; });
+    win.on('blur', () => { typing = false; });
     win.webContents.on('before-input-event', (event, input) => {
       if (handleInput(input)) event.preventDefault();
     });
@@ -319,6 +344,12 @@ if (!gotLock) {
       reloadFromUser();
       return true;
     }
+    // 0-3 switch the view, only while the window has focus and nothing is being typed.
+    const shortcut = logic.digitShortcut(input, typing);
+    if (shortcut) {
+      if (shortcut.id !== state.mode) setMode(shortcut.id, { reveal: 'focus' });
+      return true;
+    }
     return false;
   }
 
@@ -334,8 +365,7 @@ if (!gotLock) {
   }
 
   async function ensureFrame(snap) {
-    const framed = !logic.isFramelessMode(state.mode);
-    const sameFrame = mainWindow && !mainWindow.isDestroyed() && !!mainWindow.__framed === framed;
+    const sameFrame = mainWindow && !mainWindow.isDestroyed() && mainWindow.__kind === logic.windowKind(state.mode);
     if (!sameFrame) {
       recreating = true;
       const old = mainWindow;
@@ -360,15 +390,18 @@ if (!gotLock) {
   async function applyMode(mode, opts) {
     const entering = state.mode !== mode;
     rememberBounds();
+    miniHover = false;
+    miniDrag = null;
     state.mode = mode;
     const stripEnter = entering && isStripMode(mode);
     if (entering) {
       state.alwaysOnTop = logic.isOverlayMode(mode);
       if (mode !== 'transparent') state.clickThrough = false;
     }
+    // Entering a strip folds the top bar away; the choice is saved and kept across launches.
     if (stripEnter) state.barCollapsed = true;
     saveState();
-    await ensureFrame(!!opts.snap || stripEnter);
+    await ensureFrame(!!opts.snap);
     if (opts.reveal === 'focus') reveal(true);
     else if (opts.reveal === 'inactive') reveal(false);
   }
@@ -384,34 +417,72 @@ if (!gotLock) {
   }
 
   function applyOpacity(value) {
-    state.opacity = logic.clampOpacity(value);
-    if (state.mode === 'transparent' && mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.setOpacity(state.opacity);
+    const field = logic.opacityField(state.mode);
+    if (!field) return;
+    state[field] = logic.clampOpacity(value);
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.setOpacity(logic.modeOpacity(state));
     }
     saveStateSoon();
     sendChrome();
   }
 
   function bumpOpacity(delta) {
-    if (state.mode !== 'transparent') return;
-    applyOpacity(logic.stepOpacity(state.opacity, delta));
+    const field = logic.opacityField(state.mode);
+    if (!field) return;
+    applyOpacity(logic.stepOpacity(logic.modeOpacity(state), delta));
   }
 
   function toggleClickThrough() {
+    if (state.mode === 'mini') {
+      state.miniClickThrough = state.miniClickThrough === false;
+      applyMouse();
+      saveState();
+      notify(state.miniClickThrough
+        ? 'Tıklama geçirsin açık. Sürükleme tutamağına gelince tıklanabilir'
+        : 'Tıklama geçirsin kapalı');
+      sendChrome();
+      updateMenus();
+      return;
+    }
     if (state.mode !== 'transparent') {
-      notify('Tıklama geçişi yalnızca Yarı saydam görünümde');
+      notify('Tıklama geçişi yalnızca Yarı saydam ve Mini sıra görünümünde');
       return;
     }
     state.clickThrough = !state.clickThrough;
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.setIgnoreMouseEvents(state.clickThrough, { forward: true });
-    }
+    applyMouse();
     saveState();
     notify(state.clickThrough
       ? 'Tıklama geçişi açık. Kapatmak için tepsi simgesine sağ tıklayın'
       : 'Tıklama geçişi kapalı');
     sendChrome();
     updateMenus();
+  }
+
+  function startMiniDrag() {
+    if (state.mode !== 'mini' || !mainWindow || mainWindow.isDestroyed()) return;
+    stopMiniDrag(false);
+    const from = screen.getCursorScreenPoint();
+    const start = mainWindow.getBounds();
+    miniDrag = { from, start, startedAt: Date.now(), timer: null };
+    applyMouse();
+    miniDrag.timer = setInterval(() => {
+      if (!miniDrag || !mainWindow || mainWindow.isDestroyed()) return stopMiniDrag(true);
+      // Failsafe if the mouse-up never reaches the page.
+      if (Date.now() - miniDrag.startedAt > 15000) return stopMiniDrag(true);
+      const to = screen.getCursorScreenPoint();
+      const area = screen.getDisplayNearestPoint(to).workArea;
+      mainWindow.setBounds(logic.clampIntoArea(logic.dragBounds(miniDrag.start, miniDrag.from, to), area));
+    }, 16);
+  }
+
+  function stopMiniDrag(save) {
+    if (!miniDrag) return;
+    clearInterval(miniDrag.timer);
+    miniDrag = null;
+    if (save !== false) rememberBounds();
+    saveStateSoon();
+    applyMouse();
   }
 
   function setBarCollapsed(collapsed) {
@@ -421,19 +492,14 @@ if (!gotLock) {
   }
 
   function fitStrip(contentHeight) {
-    if (!isStripMode(state.mode) || !mainWindow || mainWindow.isDestroyed()) return;
-    const measured = Math.round(Number(contentHeight));
-    if (!Number.isFinite(measured) || measured < 48) return;
-    const contentH = Math.min(170, Math.max(72, measured));
+    if (!(isStripMode(state.mode) || state.mode === 'mini') || !mainWindow || mainWindow.isDestroyed()) return;
+    if (miniDrag) return;
     const bounds = mainWindow.getBounds();
     const content = mainWindow.getContentSize();
     const frameExtra = Math.max(0, bounds.height - content[1]);
-    const height = contentH + frameExtra;
-    if (Math.abs(bounds.height - height) < 3) return;
-    const area = targetWorkArea();
-    const x = state.mode === 'compact' ? area.x + area.width - bounds.width : bounds.x;
-    const y = state.mode === 'compact' ? area.y : bounds.y;
-    const next = { x, y, width: bounds.width, height };
+    const next = logic.fitBounds(bounds, contentHeight, frameExtra, targetWorkArea());
+    if (!next || Math.abs(bounds.height - next.height) < 3) return;
+    // Height only: x and y stay where the player put the strip.
     mainWindow.setBounds(next);
     state.bounds[state.mode] = next;
     saveStateSoon();
@@ -458,12 +524,24 @@ if (!gotLock) {
   }
 
   function viewMenuItems() {
-    return logic.MODES.map(mode => ({
-      label: mode.label,
+    const items = logic.MODES.map(mode => ({
+      label: mode.label + '\t' + mode.key,
       type: 'radio',
       checked: state.mode === mode.id,
-      click: () => setMode(mode.id, { snap: true, reveal: 'inactive' })
+      click: () => setMode(mode.id, { reveal: 'inactive' })
     }));
+    items.push({ type: 'separator' });
+    items.push({
+      label: 'Şeridi sağ üste al',
+      enabled: isStripMode(state.mode),
+      click: () => setMode(state.mode, { snap: true, reveal: 'inactive' })
+    });
+    items.push({
+      label: 'Mini sırayı sol alta al',
+      enabled: state.mode === 'mini',
+      click: () => setMode('mini', { snap: true, reveal: 'inactive' })
+    });
+    return items;
   }
 
   function buildMenu() {
@@ -496,9 +574,9 @@ if (!gotLock) {
             click: () => toggleAlwaysOnTop()
           },
           {
-            label: 'Tıklama geçişi',
+            label: state.mode === 'mini' ? 'Tıklama geçirsin' : 'Tıklama geçişi',
             type: 'checkbox',
-            checked: state.mode === 'transparent' && !!state.clickThrough,
+            checked: logic.wantsClickThrough(state),
             click: () => toggleClickThrough()
           },
           { label: 'Opaklığı artır', click: () => bumpOpacity(0.05) },
@@ -523,7 +601,9 @@ if (!gotLock) {
                 logic.SITE_URL,
                 '',
                 'Görünüm pencerenin üstündeki şeritten seçilir:',
-                'Normal, Kompakt şerit, Çerçevesiz mini, Yarı saydam.',
+                'Normal, Kompakt şerit, Çerçevesiz mini, Yarı saydam, Mini sıra.',
+                'Mini sıra: oyunun üstünde küçük, yarı saydam CH sırası; tutamaktan sürüklenir.',
+                'Sayfada yazı yazmıyorken 0, 1, 2, 3, 4 tuşları da görünümü değiştirir.',
                 'Aynı seçenekler Görünüm menüsünde ve tepsi simgesindedir.',
                 'Tıklama geçişi açıkken pencere tıklanamaz;',
                 'kapatmak için tepsi simgesine sağ tıklayın.'
@@ -552,9 +632,11 @@ if (!gotLock) {
         click: () => toggleAlwaysOnTop()
       },
       {
-        label: state.clickThrough ? 'Tıklama geçişini kapat' : 'Tıklama geçişi',
+        label: state.mode === 'mini'
+          ? 'Tıklama geçirsin'
+          : (state.clickThrough ? 'Tıklama geçişini kapat' : 'Tıklama geçişi'),
         type: 'checkbox',
-        checked: state.mode === 'transparent' && !!state.clickThrough,
+        checked: logic.wantsClickThrough(state),
         click: () => toggleClickThrough()
       },
       { label: 'Opaklığı artır', click: () => bumpOpacity(0.05) },
@@ -600,7 +682,10 @@ if (!gotLock) {
   ipcMain.on('mz-retry', () => loadSite());
   ipcMain.on('mz-ui', (_event, msg) => {
     if (!msg || typeof msg !== 'object') return;
-    if (msg.type === 'mode') setMode(msg.mode, { snap: true });
+    if (msg.type === 'mode') setMode(msg.mode, {});
+    else if (msg.type === 'typing') typing = !!msg.value;
+    else if (msg.type === 'mini-hover') { miniHover = state.mode === 'mini' && !!msg.over; applyMouse(); }
+    else if (msg.type === 'mini-drag') { if (msg.phase === 'start') startMiniDrag(); else stopMiniDrag(true); }
     else if (msg.type === 'top') toggleAlwaysOnTop();
     else if (msg.type === 'reload') reloadFromUser();
     else if (msg.type === 'click') toggleClickThrough();
@@ -677,7 +762,6 @@ if (!gotLock) {
 
   app.whenReady().then(async () => {
     loadState();
-    if (isStripMode(state.mode)) state.barCollapsed = true;
     wirePermissions();
     await runLauncher();
     if (aborted) return;

@@ -39,6 +39,7 @@ function ensureBar() {
     '<button type="button" data-mode="compact">Kompakt şerit</button>',
     '<button type="button" data-mode="frameless">Çerçevesiz mini</button>',
     '<button type="button" data-mode="transparent">Yarı saydam</button>',
+    '<button type="button" data-mode="mini">Mini sıra</button>',
     '<button type="button" data-act="top">Her zaman üstte</button>',
     '<button type="button" data-act="reload">Yenile</button>',
     '<label class="mz-opacity" hidden>Opaklık <input type="range" min="30" max="100" step="5" value="75" aria-label="Opaklık"></label>',
@@ -90,7 +91,7 @@ function paintBar(opts) {
   const click = bar.querySelector('[data-act="click"]');
   if (click) click.classList.toggle('mz-on', !!opts.clickThrough);
   const opacity = bar.querySelector('.mz-opacity');
-  const showOpacity = opts.mode === 'transparent';
+  const showOpacity = opts.mode !== 'normal';
   if (opacity) opacity.hidden = !showOpacity;
   const slider = bar.querySelector('input[type="range"]');
   if (slider && document.activeElement !== slider) {
@@ -102,67 +103,192 @@ function paintBar(opts) {
   });
 }
 
-const REVEAL_MS = 4000;
-const hideTimers = new Map();
-
 function isStrip() {
   return document.documentElement.classList.contains('mz-strip');
 }
 
+/** Height of everything the strip shows; main.js resizes the window to it (height only). */
 function reportFit() {
+  if (isMini()) {
+    const panel = document.getElementById('mz-mini');
+    if (!panel) return;
+    const height = Math.ceil(panel.getBoundingClientRect().bottom + 2);
+    if (height >= 48) send('fit', { height });
+    return;
+  }
   if (!isStrip()) return;
+  const main = document.querySelector('main');
   const grid = document.getElementById('grid');
-  if (!grid || !grid.children.length) return;
-  const bottom = Math.ceil(grid.getBoundingClientRect().bottom + 4);
+  if (!main || !grid || !grid.children.length) return;
+  const bottom = Math.ceil(main.getBoundingClientRect().bottom);
   if (bottom < 48) return;
   send('fit', { height: bottom });
 }
 
-function scheduleHide(card, ms) {
-  const id = card.id || 'card';
-  clearTimeout(hideTimers.get(id));
-  hideTimers.set(id, setTimeout(() => {
-    card.classList.remove('mz-reveal');
-    requestAnimationFrame(reportFit);
-  }, ms));
-}
-
-function ensureNormalButtons() {
-  document.querySelectorAll('#grid .card').forEach(card => {
-    const row = card.querySelector('.row');
-    if (!row || row.querySelector('.mz-normal')) return;
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'mz-normal';
-    button.textContent = 'Normal';
-    button.addEventListener('click', event => {
-      event.stopPropagation();
-      send('mode', { mode: 'normal' });
-    });
-    row.appendChild(button);
+let fitQueued = false;
+function queueFit() {
+  if (fitQueued) return;
+  fitQueued = true;
+  requestAnimationFrame(() => {
+    fitQueued = false;
+    reportFit();
   });
 }
 
-function wireStripClicks() {
-  if (document.documentElement.dataset.mzStripWired) return;
-  document.documentElement.dataset.mzStripWired = '1';
-  document.addEventListener('click', event => {
-    if (!isStrip()) return;
-    const card = event.target.closest('#grid .card');
-    if (!card) return;
-    if (event.target.closest('.mz-normal')) return;
-    if (event.target.closest('button')) {
-      scheduleHide(card, 700);
-      return;
-    }
-    if (event.target.closest('input')) return;
-    document.querySelectorAll('#grid .card.mz-reveal').forEach(other => {
-      if (other !== card) other.classList.remove('mz-reveal');
-    });
-    card.classList.add('mz-reveal');
-    scheduleHide(card, REVEAL_MS);
-    requestAnimationFrame(reportFit);
-  }, true);
+let fitObserver = null;
+/** Content changes (Kayıtlar opened, Hepsi çıktı or Geri al shown) refit the strip. */
+function watchFit() {
+  if (fitObserver || typeof ResizeObserver !== 'function') return;
+  const main = document.querySelector('main');
+  if (!main) return;
+  fitObserver = new ResizeObserver(queueFit);
+  fitObserver.observe(main);
+  document.addEventListener('toggle', queueFit, true);
+}
+
+
+function isMini() {
+  return document.documentElement.classList.contains('mz-mini');
+}
+
+// <mini-rows>
+/** Pure: raw card facts read from the site's DOM -> rows sorted by next spawn. */
+function miniRows(raw) {
+  function parseRem(text) {
+    const m = /^(?:(\d+):)?(\d{1,3}):(\d{2})$/.exec(String(text == null ? '' : text).trim());
+    if (!m) return null;
+    return Number(m[1] || 0) * 3600 + Number(m[2]) * 60 + Number(m[3]);
+  }
+  const rows = (Array.isArray(raw) ? raw : []).map(item => {
+    const c = Number(String(item && item.id || '').replace(/\D/g, ''));
+    const secs = parseRem(item && item.rem);
+    const at = (String(item && item.at || '').match(/(\d{1,2}:\d{2}(?::\d{2})?)\s*$/) || [])[1] || '';
+    const cls = String(item && item.cls || '');
+    const state = /(^|\s)urgent(\s|$)/.test(cls) ? 'urgent' : /(^|\s)soon(\s|$)/.test(cls) ? 'soon' : '';
+    return {
+      c,
+      secs,
+      rem: secs == null ? '--:--' : String(item.rem).trim(),
+      at: secs == null ? '' : at,
+      state: secs == null ? '' : state
+    };
+  }).filter(row => row.c > 0);
+  rows.sort((a, b) => {
+    if ((a.secs == null) !== (b.secs == null)) return a.secs == null ? 1 : -1;
+    if (a.secs !== b.secs) return (a.secs || 0) - (b.secs || 0);
+    return a.c - b.c;
+  });
+  return rows;
+}
+// </mini-rows>
+
+/** Read-only: countdown, next time and state classes of the site's own cards. */
+function readCards() {
+  return Array.from(document.querySelectorAll('#grid .card')).map(card => {
+    const rem = card.querySelector('.rem');
+    const at = card.querySelector('.at');
+    return {
+      id: card.id,
+      rem: rem ? rem.textContent : '',
+      at: at ? at.textContent : '',
+      cls: card.className
+    };
+  });
+}
+
+let miniObserver = null;
+let miniQueued = false;
+let miniResize = null;
+
+function renderMini() {
+  const panel = document.getElementById('mz-mini');
+  if (!panel) return;
+  const list = panel.querySelector('.mz-mini-list');
+  const rows = miniRows(readCards());
+  const nodes = rows.map(row => {
+    const el = document.createElement('div');
+    el.className = 'mz-mini-row' + (row.state ? ' ' + row.state : '') + (row.secs == null ? ' empty' : '');
+    el.style.setProperty('--cc', 'var(--c' + row.c + ')');
+    const tag = document.createElement('b');
+    tag.textContent = 'CH' + row.c;
+    const rem = document.createElement('span');
+    rem.className = 'mz-mini-rem';
+    rem.textContent = row.rem;
+    const at = document.createElement('span');
+    at.className = 'mz-mini-at';
+    at.textContent = row.at;
+    el.append(tag, rem, at);
+    return el;
+  });
+  list.replaceChildren(...nodes);
+}
+
+function queueMini() {
+  if (miniQueued) return;
+  miniQueued = true;
+  requestAnimationFrame(() => {
+    miniQueued = false;
+    renderMini();
+  });
+}
+
+function ensureMini() {
+  if (document.getElementById('mz-mini')) {
+    queueMini();
+    return;
+  }
+  const panel = document.createElement('div');
+  panel.id = 'mz-mini';
+  panel.innerHTML = '<div class="mz-mini-handle" title="Sürükle">&#8942;&#8942;&#8942; SIRA &#8942;&#8942;&#8942;</div><div class="mz-mini-list"></div>';
+  const handle = panel.querySelector('.mz-mini-handle');
+  // With click-through on, the window only becomes clickable while the pointer is on the handle.
+  handle.addEventListener('mouseenter', () => send('mini-hover', { over: true }));
+  handle.addEventListener('mouseleave', () => send('mini-hover', { over: false }));
+  handle.addEventListener('mousedown', event => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    send('mini-drag', { phase: 'start' });
+    const stop = () => {
+      window.removeEventListener('mouseup', stop, true);
+      window.removeEventListener('blur', stop, true);
+      send('mini-drag', { phase: 'end' });
+    };
+    window.addEventListener('mouseup', stop, true);
+    window.addEventListener('blur', stop, true);
+  });
+  document.documentElement.appendChild(panel);
+  renderMini();
+  const grid = document.getElementById('grid');
+  if (grid && typeof MutationObserver === 'function') {
+    miniObserver = new MutationObserver(queueMini);
+    miniObserver.observe(grid, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class'] });
+  }
+  if (typeof ResizeObserver === 'function') {
+    miniResize = new ResizeObserver(queueFit);
+    miniResize.observe(panel);
+  }
+  requestAnimationFrame(() => requestAnimationFrame(reportFit));
+}
+
+function removeMini() {
+  const panel = document.getElementById('mz-mini');
+  if (panel) panel.remove();
+  if (miniObserver) { miniObserver.disconnect(); miniObserver = null; }
+  if (miniResize) { miniResize.disconnect(); miniResize = null; }
+}
+
+function isTypingTarget(el) {
+  if (!el || !el.tagName) return false;
+  const tag = el.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || !!el.isContentEditable;
+}
+
+/** main.js uses this so the 0-3 view keys are ignored while a field has focus. */
+function wireTyping() {
+  if (document.documentElement.dataset.mzTypingWired) return;
+  document.documentElement.dataset.mzTypingWired = '1';
+  document.addEventListener('focusin', event => send('typing', { value: isTypingTarget(event.target) }), true);
+  document.addEventListener('focusout', () => send('typing', { value: false }), true);
 }
 
 function apply(opts) {
@@ -171,12 +297,15 @@ function apply(opts) {
   const strip = chrome.mode === 'compact' || chrome.mode === 'frameless';
   document.documentElement.classList.toggle('mz-compact', chrome.mode === 'compact');
   document.documentElement.classList.toggle('mz-strip', strip);
+  document.documentElement.classList.toggle('mz-mini', chrome.mode === 'mini');
   document.documentElement.dataset.mzMode = chrome.mode || 'normal';
   applyCss(chrome.css || '');
   paintBar(chrome);
+  wireTyping();
+  if (chrome.mode === 'mini') ensureMini();
+  else removeMini();
   if (strip) {
-    ensureNormalButtons();
-    wireStripClicks();
+    watchFit();
     requestAnimationFrame(() => requestAnimationFrame(reportFit));
   }
 }
