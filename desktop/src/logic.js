@@ -143,16 +143,21 @@ function centeredBounds(workArea, width, height) {
   };
 }
 
+const STRIP_DEFAULT_HEIGHT = 110;
+const STRIP_MAX_HEIGHT = 160;
+
 /**
  * Thin strip at the top-right of the work area.
- * Width defaults to half the work area (two game clients side by side);
- * height defaults to ~200px. A previous size is kept.
+ * Width defaults to half the work area (two game clients side by side).
+ * Height defaults to ~110px. A short saved height is kept; a tall one is not.
  */
 function compactBounds(workArea, saved) {
-  const minWidth = Math.min(520, workArea.width);
-  const minHeight = Math.min(160, workArea.height);
+  const minWidth = Math.min(640, workArea.width);
+  const minHeight = Math.min(80, workArea.height);
+  const maxHeight = Math.min(STRIP_MAX_HEIGHT, workArea.height);
   const width = clamp(Math.round(saved?.width || workArea.width / 2), minWidth, workArea.width);
-  const height = clamp(Math.round(saved?.height || 200), minHeight, workArea.height);
+  const preferred = saved?.height && saved.height <= STRIP_MAX_HEIGHT ? saved.height : STRIP_DEFAULT_HEIGHT;
+  const height = clamp(Math.round(preferred), minHeight, maxHeight);
   return {
     x: Math.round(workArea.x + workArea.width - width),
     y: Math.round(workArea.y),
@@ -163,7 +168,7 @@ function compactBounds(workArea, saved) {
 
 function defaultBounds(mode, workArea) {
   if (mode === 'compact') return compactBounds(workArea, null);
-  if (mode === 'frameless') return centeredBounds(workArea, 700, 620);
+  if (mode === 'frameless') return compactBounds(workArea, null);
   if (mode === 'transparent') return centeredBounds(workArea, 720, 480);
   return centeredBounds(workArea, 1100, 800);
 }
