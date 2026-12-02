@@ -25,8 +25,29 @@ const PANEL_KEY = '4';
 
 const MODE_IDS = MODES.map(mode => mode.id);
 
+const MAIN_ROOM = 'genel';
+const TEST_ROOM = 'test';
+const TEST_ROOM_LABEL = 'TEST ODASI';
+
 function sanitizeRoom(value) {
   return String(value == null ? '' : value).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40);
+}
+
+function isTestRoom(room) {
+  return sanitizeRoom(room) === TEST_ROOM;
+}
+
+/** Menu toggle on -> test, off -> genel. */
+function roomForToggle(testOn) {
+  return testOn ? TEST_ROOM : MAIN_ROOM;
+}
+
+function trayTooltip(room, warn) {
+  const parts = [APP_TITLE];
+  if (isTestRoom(room)) parts.push(TEST_ROOM_LABEL);
+  const note = String(warn || '').trim();
+  if (note) parts.push(note);
+  return parts.join(' – ');
 }
 
 function buildSiteUrl(base, room) {
@@ -513,6 +534,12 @@ function downloadStatus(version, progress) {
 
 /** Shown in the launcher's "Yenilikler" box when the release has no notes of its own. */
 const CHANGELOG = {
+  '1.5.1': [
+    'Çıktı kısayolu: 6, 7, 8, 9 tuşları, sıra paneli açıkken ve HardMt2 öndeyken, CH1–CH4 için "Şimdi çıktı" işaretler',
+    'Deneme odası: tepsi ve Dosya menüsünden test odası (gerçek odaya yazılmaz)',
+    'Sıra panelinde işaretlenen satır kısa süre yanıp söner',
+    'Aynı kanala 3 sn içinde ikinci basış yok sayılır'
+  ],
   '1.5.0': [
     'Sıra panelinde SON ÇIKAN rozeti ve saydamlık seçimi',
     'Açılışta daha net güncelleme ekranı: indirme, kurulum ve yenilikler',
@@ -559,7 +586,105 @@ function notesForVersion(version, releaseNotes) {
   return (CHANGELOG[version] || []).map(line => '• ' + line);
 }
 
+/*
+ * 1.5.1 çıktı kısayolları: üst sıradaki 6/7/8/9 = CH1..CH4.
+ * Yalnızca sıra paneli açıkken ve HardMt2 ön plandayken kayıtlı; değilse tuşlar bırakılır.
+ * Yalnızca klavye kısayolu ve ön plan pencere başlığı; oyundan başka bir şey okunmaz.
+ */
+const CIKTI_KEYS = { '6': 1, '7': 2, '8': 3, '9': 4 };
+const CIKTI_DEBOUNCE_MS = 3000;
+const CIKTI_FLASH_MS = 1500;
+const CIKTI_FOREGROUND_MS = 400;
+
+/** One long-lived PowerShell: foreground window title only. No process or memory access. */
+const FOREGROUND_WATCH_PS = [
+  'Add-Type \'using System;using System.Runtime.InteropServices;using System.Text;public static class MzFg{[DllImport("user32.dll")]public static extern IntPtr GetForegroundWindow();[DllImport("user32.dll",CharSet=CharSet.Unicode)]public static extern int GetWindowText(IntPtr h,StringBuilder s,int n);}\'',
+  '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8',
+  'while ($true) { $s = New-Object System.Text.StringBuilder 1024; [void][MzFg]::GetWindowText([MzFg]::GetForegroundWindow(), $s, $s.Capacity); Write-Output (\'T\' + $s.ToString()); [Console]::Out.Flush(); Start-Sleep -Milliseconds ' + CIKTI_FOREGROUND_MS + ' }'
+].join('; ');
+
+/** A stdout line from the watcher ('T' + title). */
+function parseForegroundLine(line) {
+  const raw = String(line == null ? '' : line).replace(/^\uFEFF/, '').replace(/\r$/, '');
+  return raw.charAt(0) === 'T' ? raw.slice(1) : raw;
+}
+
+/** True when both conditions hold: the panel is open and HardMt2 is in front. */
+function ciktiActive(gameForeground, panelOpen) {
+  return !!(gameForeground && panelOpen);
+}
+
+/** Bind 6-9 only while the panel is open and the HardMt2 window is in front. */
+function ciktiShouldBind(foregroundTitle, panelOpen) {
+  return ciktiActive(isGameTitle(foregroundTitle), panelOpen);
+}
+
+/** Failed-registration warning only while the keys should be bound and some failed. */
+function ciktiWarningIf(gameForeground, panelOpen, failedKeys) {
+  return ciktiActive(gameForeground, panelOpen) ? ciktiWarning(failedKeys) : '';
+}
+
+function ciktiKeys() {
+  return Object.keys(CIKTI_KEYS);
+}
+
+/** '6' -> 1 ... '9' -> 4; anything else -> 0. */
+function ciktiChannel(key) {
+  return Object.prototype.hasOwnProperty.call(CIKTI_KEYS, key) ? CIKTI_KEYS[key] : 0;
+}
+
+/** Second press of the same channel inside the window is ignored. Other channels are independent. */
+function createCiktiGate(windowMs) {
+  const span = Number.isFinite(windowMs) ? windowMs : CIKTI_DEBOUNCE_MS;
+  const last = {};
+  return {
+    press(channel, now) {
+      const c = Number(channel);
+      if (!(c >= 1 && c <= 4)) return false;
+      if (last[c] != null && now - last[c] >= 0 && now - last[c] < span) return false;
+      last[c] = now;
+      return true;
+    },
+    release(channel) {
+      delete last[Number(channel)];
+    }
+  };
+}
+
+/** Page script: the same click a person gives the channel's "Şimdi çıktı" button. */
+function ciktiScript(channel) {
+  const c = Number(channel);
+  if (!(c >= 1 && c <= 4)) return 'false';
+  return `(() => {
+    const b = document.querySelector('button[data-now="${c}"]');
+    if (!b) return false;
+    b.click();
+    return true;
+  })()`;
+}
+
+/** Text for the failed-registration warning (panel and notification). */
+function ciktiWarning(failedKeys) {
+  const keys = (Array.isArray(failedKeys) ? failedKeys : []).filter(k => ciktiChannel(k)).sort();
+  if (!keys.length) return '';
+  return 'Çıktı kısayolu çalışmıyor: ' + keys.join(', ') + ' (başka uygulama tutuyor)';
+}
+
 module.exports = {
+  CIKTI_KEYS,
+  CIKTI_DEBOUNCE_MS,
+  CIKTI_FLASH_MS,
+  CIKTI_FOREGROUND_MS,
+  FOREGROUND_WATCH_PS,
+  parseForegroundLine,
+  ciktiActive,
+  ciktiShouldBind,
+  ciktiWarningIf,
+  ciktiKeys,
+  ciktiChannel,
+  createCiktiGate,
+  ciktiScript,
+  ciktiWarning,
   PANEL_OPACITIES,
   PANEL_OPACITY_DEFAULT,
   normalizePanelOpacity,
@@ -591,6 +716,12 @@ module.exports = {
   OPACITY_MAX,
   OPACITY_DEFAULT,
   MODES,
+  MAIN_ROOM,
+  TEST_ROOM,
+  TEST_ROOM_LABEL,
+  isTestRoom,
+  roomForToggle,
+  trayTooltip,
   sanitizeRoom,
   buildSiteUrl,
   roomFromUrl,

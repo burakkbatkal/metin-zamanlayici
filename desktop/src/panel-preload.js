@@ -10,6 +10,12 @@ contextBridge.exposeInMainWorld('mzPanel', {
   onStyle(callback) {
     ipcRenderer.on('mz-panel-style', (_event, style) => callback(style));
   },
+  onFlash(callback) {
+    ipcRenderer.on('mz-panel-flash', (_event, channel) => callback(channel));
+  },
+  onWarn(callback) {
+    ipcRenderer.on('mz-panel-warn', (_event, text) => callback(text));
+  },
   hover(over) {
     ipcRenderer.send('mz-panel', { type: 'hover', over: !!over });
   },

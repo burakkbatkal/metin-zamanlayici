@@ -1,10 +1,10 @@
 'use strict';
 
-const { app, BrowserWindow, Menu, Tray, dialog, ipcMain, nativeImage, screen, session, shell } = require('electron');
+const { app, BrowserWindow, Menu, Tray, dialog, globalShortcut, ipcMain, nativeImage, screen, session, shell } = require('electron');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { execFile } = require('child_process');
+const { execFile, spawn } = require('child_process');
 const logic = require('./logic');
 const { cssFor, modeLabel, isStripMode } = require('./chrome');
 const { setupUpdater } = require('./updater');
@@ -44,6 +44,15 @@ if (!gotLock) {
   let inGame = false;
   let gameTimer = null;
   let gameChecking = false;
+  let ciktiFailed = [];
+  let ciktiRetryTimer = null;
+  let ciktiWarned = false;
+  let gameForeground = false;
+  let fgChild = null;
+  let fgBuf = '';
+  let fgRestartTimer = null;
+  let quitting = false;
+  const ciktiGate = logic.createCiktiGate(logic.CIKTI_DEBOUNCE_MS);
 
   const statePath = () => path.join(app.getPath('userData'), 'window-state.json');
   // Packaged: Resources/assets (extraResources). Development: desktop/assets.
@@ -537,7 +546,9 @@ if (!gotLock) {
   function sendRowsToPanel() {
     if (!panelWin || panelWin.isDestroyed() || panelWin.webContents.isLoading()) return;
     panelWin.webContents.send('mz-panel-rows', { rows: lastRows, badges: logic.panelBadges(lastRows) });
-    panelWin.webContents.send('mz-panel-style', { alpha: state.panelOpacity });
+    panelWin.webContents.send('mz-panel-style', { alpha: state.panelOpacity, testRoom: logic.isTestRoom(state.room) });
+    panelWin.webContents.send('mz-panel-warn', logic.ciktiWarningIf(gameForeground, state.panelOpen, ciktiFailed));
+    panelWin.setTitle(logic.isTestRoom(state.room) ? logic.TEST_ROOM_LABEL : 'Metin Sırası');
   }
 
   function syncPanel() {
@@ -550,6 +561,8 @@ if (!gotLock) {
   function setPanelOpen(open) {
     state.panelOpen = !!open;
     saveState();
+    // Keys must drop the moment the panel closes (e.g. trading on a second client).
+    syncCikti();
     syncPanel();
   }
 
@@ -690,19 +703,54 @@ if (!gotLock) {
     });
   }
 
+  function applyTrayTooltip() {
+    if (!tray) return;
+    tray.setToolTip(logic.trayTooltip(state.room, logic.ciktiWarningIf(gameForeground, state.panelOpen, ciktiFailed)));
+  }
+
+  function applyRoomChrome() {
+    applyTrayTooltip();
+    sendRowsToPanel();
+    updateMenus();
+  }
+
+  /** Load a room URL. 'test' is the sandbox; off goes to genel. Does not write interval or genel data. */
+  function setRoom(room) {
+    const clean = logic.sanitizeRoom(room) || logic.MAIN_ROOM;
+    if (clean === (logic.sanitizeRoom(state.room) || logic.MAIN_ROOM)) {
+      applyRoomChrome();
+      return Promise.resolve();
+    }
+    state.room = clean;
+    saveState();
+    siteMarker = null;
+    applyRoomChrome();
+    return loadSite() || Promise.resolve();
+  }
+
+  function setTestRoom(on) {
+    return setRoom(logic.roomForToggle(on));
+  }
+
+  function testRoomMenuItem() {
+    return {
+      label: 'Deneme odası (test)',
+      type: 'checkbox',
+      checked: logic.isTestRoom(state.room),
+      click: item => { setTestRoom(!!item.checked); }
+    };
+  }
+
   async function changeRoom() {
     if (!mainWindow || mainWindow.isDestroyed()) return;
     const entered = await askText({
       title: 'Oda değiştir',
       label: 'Oda kodu',
-      value: state.room || 'genel',
+      value: state.room || logic.MAIN_ROOM,
       hint: 'Boş bırakırsan genel oda açılır'
     });
     if (entered == null) return;
-    state.room = logic.sanitizeRoom(entered) || 'genel';
-    saveState();
-    siteMarker = null;
-    await loadSite();
+    await setRoom(logic.sanitizeRoom(entered) || logic.MAIN_ROOM);
   }
 
   // ---- Oyundayım: the game is found by its window title only (no memory, packets or injection) ----
@@ -781,6 +829,150 @@ if (!gotLock) {
     return items;
   }
 
+  // ---- Çıktı kısayolları (1.5.1): üst sıra 6/7/8/9 = CH1..CH4 ----
+  // Yalnızca sıra paneli açıkken ve HardMt2 ön plandayken kayıtlı. Başlık, kalıcı
+  // bir PowerShell ile okunur (GetForegroundWindow + GetWindowText). Oyundan başka bir şey okunmaz.
+  async function onCiktiKey(key) {
+    const channel = logic.ciktiChannel(key);
+    if (!channel) return;
+    if (!ciktiGate.press(channel, Date.now())) return; // 3 sn içinde ikinci basış
+    let done = false;
+    if (mainWindow && !mainWindow.isDestroyed() && !showingOffline) {
+      try {
+        done = (await mainWindow.webContents.executeJavaScript(logic.ciktiScript(channel))) === true;
+      } catch {
+        done = false;
+      }
+    }
+    if (!done) {
+      ciktiGate.release(channel);
+      notify('CH' + channel + ' işaretlenemedi: site açık değil');
+      return;
+    }
+    if (panelWin && !panelWin.isDestroyed() && !panelWin.webContents.isLoading()) {
+      panelWin.webContents.send('mz-panel-flash', channel);
+    }
+  }
+
+  function applyCiktiUi() {
+    const warn = logic.ciktiWarningIf(gameForeground, state.panelOpen, ciktiFailed);
+    applyTrayTooltip();
+    if (panelWin && !panelWin.isDestroyed() && !panelWin.webContents.isLoading()) {
+      panelWin.webContents.send('mz-panel-warn', warn);
+    }
+    updateMenus();
+  }
+
+  function registerCikti() {
+    if (!logic.ciktiActive(gameForeground, state.panelOpen)) return;
+    const failed = [];
+    for (const key of logic.ciktiKeys()) {
+      if (globalShortcut.isRegistered(key)) continue;
+      let ok = false;
+      try {
+        ok = globalShortcut.register(key, () => { onCiktiKey(key); });
+      } catch {
+        ok = false;
+      }
+      if (!ok) failed.push(key);
+    }
+    const changed = failed.join() !== ciktiFailed.join();
+    ciktiFailed = failed;
+    // Warn only when the keys should be bound (panel open + game in front) and this attempt failed.
+    if (failed.length && logic.ciktiActive(gameForeground, state.panelOpen) && !ciktiWarned) {
+      ciktiWarned = true;
+      notify(logic.ciktiWarning(failed));
+    }
+    if (!failed.length) ciktiWarned = false;
+    if (changed) applyCiktiUi();
+  }
+
+  function unregisterCikti() {
+    for (const key of logic.ciktiKeys()) {
+      try { if (globalShortcut.isRegistered(key)) globalShortcut.unregister(key); } catch { /* ignore */ }
+    }
+    const had = ciktiFailed.length || ciktiWarned;
+    ciktiFailed = [];
+    ciktiWarned = false;
+    if (had) applyCiktiUi();
+    else applyTrayTooltip();
+  }
+
+  function syncCikti() {
+    if (logic.ciktiActive(gameForeground, state.panelOpen)) registerCikti();
+    else unregisterCikti();
+  }
+
+  function onForegroundTitle(title) {
+    const next = logic.isGameTitle(title);
+    if (next === gameForeground) return;
+    gameForeground = next;
+    syncCikti();
+  }
+
+  function startForegroundWatch() {
+    if (process.platform !== 'win32' || quitting || fgChild) return;
+    fgBuf = '';
+    const child = spawn('powershell.exe', [
+      '-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass',
+      '-Command', logic.FOREGROUND_WATCH_PS
+    ], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    fgChild = child;
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data', chunk => {
+      fgBuf += chunk;
+      let nl;
+      while ((nl = fgBuf.indexOf('\n')) >= 0) {
+        const line = fgBuf.slice(0, nl);
+        fgBuf = fgBuf.slice(nl + 1);
+        onForegroundTitle(logic.parseForegroundLine(line));
+      }
+    });
+    const onEnd = () => {
+      if (fgChild !== child) return;
+      fgChild = null;
+      if (gameForeground) {
+        gameForeground = false;
+        unregisterCikti();
+      }
+      if (quitting) return;
+      clearTimeout(fgRestartTimer);
+      fgRestartTimer = setTimeout(startForegroundWatch, 2000);
+    };
+    child.stderr.setEncoding('utf8');
+    child.stderr.on('data', chunk => {
+      const text = String(chunk).trim();
+      if (text) updater.log('ön plan izleyici', text.slice(0, 200));
+    });
+    child.on('error', onEnd);
+    child.on('exit', onEnd);
+  }
+
+  function stopForegroundWatch() {
+    quitting = true;
+    clearTimeout(fgRestartTimer);
+    fgRestartTimer = null;
+    const child = fgChild;
+    fgChild = null;
+    if (child) {
+      try { child.kill(); } catch { /* ignore */ }
+    }
+  }
+
+  function startCikti() {
+    startForegroundWatch();
+    // Another app may let go of a key later; retry only while the game is in front.
+    ciktiRetryTimer = setInterval(() => { if (logic.ciktiActive(gameForeground, state.panelOpen) && ciktiFailed.length) registerCikti(); }, 60000);
+  }
+
+  function ciktiMenuItems() {
+    const warn = logic.ciktiWarningIf(gameForeground, state.panelOpen, ciktiFailed);
+    return [
+      { label: 'Panel açıkken 6 7 8 9 = CH1–CH4', enabled: false },
+      ...(warn ? [{ label: warn, enabled: false }] : [])
+    ];
+  }
+
   function panelToggleLabel() {
     return state.panelOpen ? 'Sıra panelini kapat\t' + logic.PANEL_KEY : 'Sıra panelini aç\t' + logic.PANEL_KEY;
   }
@@ -816,6 +1008,7 @@ if (!gotLock) {
         submenu: [
           { label: 'Yeniden yükle\tF5', click: () => reloadFromUser() },
           { label: 'Oda değiştir…', click: () => changeRoom() },
+          testRoomMenuItem(),
           { label: 'Oyuncu adı…', click: () => changePlayerName() },
           { type: 'separator' },
           {
@@ -893,6 +1086,7 @@ if (!gotLock) {
       { label: inGame ? '🎮 Oyunda: ' + playerName() : 'Oyun penceresi kapalı', enabled: false },
       { label: 'Normal görünüm', click: () => setMode('normal', { reveal: 'focus' }) },
       ...panelMenuItems(),
+      ...ciktiMenuItems(),
       { type: 'separator' },
       { label: 'Görünüm', submenu: viewMenuItems() },
       {
@@ -911,6 +1105,8 @@ if (!gotLock) {
       { label: 'Opaklığı azalt', click: () => bumpOpacity(-0.05) },
       { type: 'separator' },
       { label: 'Yeniden yükle', click: () => reloadFromUser() },
+      { label: 'Oda değiştir…', click: () => changeRoom() },
+      testRoomMenuItem(),
       { label: 'Oyuncu adı…', click: () => changePlayerName() },
       { label: 'Güncellemeyi denetle', click: () => updater.check() },
       { type: 'separator' },
@@ -948,7 +1144,7 @@ if (!gotLock) {
   function createTray() {
     try {
       tray = new Tray(trayImage());
-      tray.setToolTip(logic.APP_TITLE);
+      applyTrayTooltip();
       tray.on('click', () => reveal(true));
       tray.on('double-click', () => reveal(true));
     } catch (error) {
@@ -967,6 +1163,7 @@ if (!gotLock) {
     if (!clean || clean === state.room) return;
     state.room = clean;
     saveStateSoon();
+    applyRoomChrome();
   });
   ipcMain.on('mz-retry', () => loadSite());
   // Rows come from the main window's page (read-only), are cleaned here, then go to the panel.
@@ -1007,6 +1204,7 @@ if (!gotLock) {
       state.room = room;
       saveState();
       siteMarker = null;
+      applyRoomChrome();
       loadSite();
     }
     if (launcher) launcher.focus();
@@ -1020,11 +1218,16 @@ if (!gotLock) {
   app.on('before-quit', () => {
     clearInterval(pollTimer);
     clearInterval(gameTimer);
+    clearInterval(ciktiRetryTimer);
+    stopForegroundWatch();
+    unregisterCikti();
     // Quitting keeps panelOpen (the panel returns next launch); just stop its window.
     closePanelWindow();
   });
 
   app.on('will-quit', () => {
+    stopForegroundWatch();
+    try { globalShortcut.unregisterAll(); } catch { /* ignore */ }
     if (tray) tray.destroy();
   });
 
@@ -1077,6 +1280,7 @@ if (!gotLock) {
     mainWindow = createWindow();
     applyChromeToWindow();
     createTray();
+    startCikti();
     updateMenus();
     // The Sıra paneli comes back if it was open when the app last closed.
     if (state.panelOpen) createPanelWindow();
