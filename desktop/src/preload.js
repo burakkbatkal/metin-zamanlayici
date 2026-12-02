@@ -1,6 +1,28 @@
 'use strict';
 
-const { ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer } = require('electron');
+
+/*
+ * Oyundayım bridge for the site: read-only facts from the app (game window open, player name).
+ * The site itself decides what to write to its presence entry; this file has no database code.
+ */
+let appGame = { inGame: false, name: '' };
+try {
+  contextBridge.exposeInMainWorld('mzApp', {
+    inGame: () => appGame.inGame,
+    playerName: () => appGame.name
+  });
+} catch (error) {
+  /* exposed once per page */
+}
+
+function updateAppGame(opts) {
+  const next = { inGame: !!(opts && opts.inGame), name: String((opts && opts.playerName) || '') };
+  if (next.inGame === appGame.inGame && next.name === appGame.name) return;
+  appGame = next;
+  // A plain notice; the page reads mzApp.inGame() itself.
+  window.dispatchEvent(new Event('mz-ingame'));
+}
 
 let chrome = null;
 let domReady = false;
@@ -258,6 +280,7 @@ function apply(opts) {
   paintBar(chrome);
   wireTyping();
   watchRows();
+  updateAppGame(chrome);
   if (strip) {
     watchFit();
     requestAnimationFrame(() => requestAnimationFrame(reportFit));

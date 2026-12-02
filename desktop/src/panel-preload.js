@@ -7,6 +7,9 @@ contextBridge.exposeInMainWorld('mzPanel', {
   onRows(callback) {
     ipcRenderer.on('mz-panel-rows', (_event, rows) => callback(rows));
   },
+  onStyle(callback) {
+    ipcRenderer.on('mz-panel-style', (_event, style) => callback(style));
+  },
   hover(over) {
     ipcRenderer.send('mz-panel', { type: 'hover', over: !!over });
   },

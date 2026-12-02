@@ -8,10 +8,10 @@ const { APP_TITLE } = require('./logic');
  * Small frameless patcher window shown before the timer window.
  * onUserClose runs only when the player closes it with the × button.
  */
-function createLauncher({ version, iconFile, onUserClose }) {
+function createLauncher({ version, notes, iconFile, onUserClose }) {
   const win = new BrowserWindow({
     width: 480,
-    height: 290,
+    height: 410,
     show: false,
     frame: false,
     resizable: false,
@@ -53,7 +53,7 @@ function createLauncher({ version, iconFile, onUserClose }) {
 
   const loaded = win.loadFile(path.join(__dirname, 'launcher.html')).then(() => {
     if (win.isDestroyed()) return;
-    win.webContents.send('mz-launcher-init', { version });
+    win.webContents.send('mz-launcher-init', { version, notes: notes || [] });
     if (latest) win.webContents.send('mz-launcher-status', latest);
     win.show();
   }).catch(() => {

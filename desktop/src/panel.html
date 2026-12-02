@@ -5,13 +5,13 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
 <title>Metin Sırası</title>
 <style>
-  :root { --c1: #5ab8ff; --c2: #ff6b6b; --c3: #5fd38a; --c4: #c08cff; --gold: #f3d48a; }
+  :root { --a: 0.5; --c1: #5ab8ff; --c2: #ff6b6b; --c3: #5fd38a; --c4: #c08cff; --gold: #f3d48a; }
   * { box-sizing: border-box; }
   html, body { margin: 0; background: transparent; overflow: hidden; user-select: none; cursor: default; }
   #panel {
     position: fixed; top: 0; left: 0; right: 0;
     padding: 0 6px 5px;
-    background: rgba(12, 9, 7, 0.5);
+    background: rgba(12, 9, 7, var(--a));
     border: 1px solid rgba(243, 212, 138, 0.4);
     border-radius: 8px;
     color: #fff6d8;
@@ -64,6 +64,11 @@
     text-shadow: none; box-shadow: 0 0 7px rgba(243, 212, 138, 0.85);
     animation: glow 1.4s ease-in-out infinite alternate;
   }
+  .last {
+    flex: 0 0 auto; font-size: 8px; font-weight: 800; letter-spacing: .08em; line-height: 1;
+    padding: 2px 4px; border-radius: 3px; color: #d8d3c8; background: rgba(120, 120, 120, 0.55);
+    border: 1px solid rgba(190, 190, 190, 0.35); text-shadow: none; font-style: normal;
+  }
   @keyframes glow {
     from { box-shadow: 0 0 3px rgba(243, 212, 138, 0.5); }
     to { box-shadow: 0 0 10px rgba(243, 212, 138, 1); }
@@ -89,9 +94,11 @@
 <script>
   const $ = id => document.getElementById(id);
   const api = window.mzPanel;
-  function render(rows) {
+  function render(payload) {
     const list = $('list');
-    const nodes = (Array.isArray(rows) ? rows : []).map((row, index) => {
+    const rows = Array.isArray(payload && payload.rows) ? payload.rows : [];
+    const badges = (payload && payload.badges) || { next: -1, last: -1 };
+    const nodes = rows.map((row, index) => {
       const el = document.createElement('div');
       const empty = row.secs == null;
       el.className = 'row' + (row.state ? ' ' + row.state : '') + (empty ? ' empty' : '');
@@ -100,12 +107,17 @@
       tag.textContent = 'CH' + row.c;
       const rem = document.createElement('span');
       rem.className = 'rem';
-      if (index === 0 && !empty) {
+      if (index === badges.next) {
         const next = document.createElement('i');
         next.className = 'next';
         next.textContent = 'SIRADAKİ';
         next.style.fontStyle = 'normal';
         rem.appendChild(next);
+      } else if (index === badges.last) {
+        const last = document.createElement('i');
+        last.className = 'last';
+        last.textContent = 'SON ÇIKAN';
+        rem.appendChild(last);
       }
       const num = document.createElement('span');
       num.textContent = row.rem;
@@ -118,6 +130,10 @@
     });
     list.replaceChildren(...nodes);
   }
+  api.onStyle(style => {
+    const a = Number(style && style.alpha);
+    if (Number.isFinite(a)) document.documentElement.style.setProperty('--a', String(Math.min(1, Math.max(0.1, a))));
+  });
   api.onRows(render);
   const handle = $('handle');
   handle.addEventListener('mouseenter', () => api.hover(true));

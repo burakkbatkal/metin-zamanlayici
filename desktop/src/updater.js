@@ -11,7 +11,11 @@ const {
   LAUNCHER_CHECK_TIMEOUT_MS,
   LAUNCHER_STALL_MS,
   LAUNCHER_TEXT,
-  downloadStatus
+  LAUNCHER_MIN_DOWNLOAD_MS,
+  LAUNCHER_INSTALL_HOLD_MS,
+  downloadStatus,
+  shownPercent,
+  notesForVersion
 } = require('./logic');
 
 const LOG_LIMIT = 256 * 1024;
@@ -45,7 +49,8 @@ function createLog(app) {
  * GitHub Releases feed (latest.yml published by electron-builder).
  *
  * Startup: runStartup() is used by the launcher window. It checks, downloads
- * with progress and installs immediately (quitAndInstall, silent, run after),
+ * with progress (the bar is paced so it is visible for at least 2.5 s), shows
+ * "Kuruluyor…" and installs (quitAndInstall, visible installer, run after),
  * and it never blocks: timeouts and errors just resolve so the timer opens.
  *
  * While running: a check every UPDATE_CHECK_MS. A finished download shows the
@@ -80,8 +85,10 @@ function setupUpdater({ app, getWindow }) {
   function installNow() {
     if (!ready) return;
     ready = false;
-    log('quitAndInstall (silent, run after)');
-    autoUpdater.quitAndInstall(true, true);
+    // Not silent: the installer shows its own progress window while this app is closed,
+    // so there is always something on screen until the new version starts (run after).
+    log('quitAndInstall (visible installer, run after)');
+    autoUpdater.quitAndInstall(false, true);
   }
 
   function announce() {
@@ -166,12 +173,17 @@ function setupUpdater({ app, getWindow }) {
       let checkTimer = null;
       let stallTimer = null;
       let version = '';
+      let notes = [];
+      let startedAt = 0;
+      let paceTimer = null;
+      let lastProgress = { percent: 0, transferred: 0, total: 0 };
 
       function finish(result, status) {
         if (settled) return;
         settled = true;
         clearTimeout(checkTimer);
         clearTimeout(stallTimer);
+        clearInterval(paceTimer);
         hook = null;
         log('açılış sonucu:', result);
         if (status) send(status);
@@ -186,6 +198,13 @@ function setupUpdater({ app, getWindow }) {
         }, LAUNCHER_STALL_MS);
       }
 
+      function sendDownload(progress) {
+        const real = Number(progress.percent) || 0;
+        const paced = shownPercent(real, Date.now() - startedAt, LAUNCHER_MIN_DOWNLOAD_MS);
+        send(Object.assign(downloadStatus(version, Object.assign({}, progress, { percent: paced })), { notes }));
+        return paced;
+      }
+
       hook = {
         checking() { send({ stage: 'checking', text: LAUNCHER_TEXT.checking }); },
         notAvailable() {
@@ -194,12 +213,18 @@ function setupUpdater({ app, getWindow }) {
         available(info) {
           clearTimeout(checkTimer);
           version = (info && info.version) || '';
-          send(downloadStatus(version, { percent: 0, transferred: 0, total: 0 }));
+          notes = notesForVersion(version, info && info.releaseNotes);
+          startedAt = Date.now();
+          const size = info && Array.isArray(info.files) && info.files[0] && Number(info.files[0].size) > 0
+            ? Number(info.files[0].size) : 0;
+          lastProgress = { percent: 0, transferred: 0, total: size };
+          sendDownload(lastProgress);
           armStall();
         },
         progress(progress) {
           armStall();
-          send(downloadStatus(version, progress));
+          lastProgress = progress;
+          sendDownload(progress);
         },
         error() {
           finish('failed', { stage: 'failed', text: LAUNCHER_TEXT.failed });
@@ -207,17 +232,30 @@ function setupUpdater({ app, getWindow }) {
         downloaded() {
           if (settled) return;
           clearTimeout(stallTimer);
-          send({ stage: 'installing', text: LAUNCHER_TEXT.installing, percent: 100 });
           settled = true;
           hook = null;
-          setTimeout(() => {
-            try {
-              installNow();
-            } catch (error) {
-              log('kurulum başlatılamadı', error);
-            }
-            resolve('installing');
-          }, 900);
+          const total = Number(lastProgress.total) > 0 ? Number(lastProgress.total) : 0;
+          const done = Object.assign({}, lastProgress, { percent: 100, transferred: total || lastProgress.transferred });
+          // Let the bar finish its paced run, then show "Kuruluyor…" before the installer opens.
+          paceTimer = setInterval(() => {
+            const shown = sendDownload(done);
+            if (shown < 100) return;
+            clearInterval(paceTimer);
+            send({
+              stage: 'installing',
+              text: LAUNCHER_TEXT.installing,
+              detail: 'Kurulum penceresi açılacak, lütfen bekleyin',
+              notes
+            });
+            setTimeout(() => {
+              try {
+                installNow();
+              } catch (error) {
+                log('kurulum başlatılamadı', error);
+              }
+              resolve('installing');
+            }, LAUNCHER_INSTALL_HOLD_MS);
+          }, 100);
         }
       };
 

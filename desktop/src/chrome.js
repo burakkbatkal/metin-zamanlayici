@@ -216,6 +216,13 @@ html.mz-strip .modal-box { padding: 8px 12px 10px !important; max-width: 420px !
 html.mz-strip .modal-box p { margin: 0 0 4px !important; font-size: 13px !important; }
 html.mz-strip .modal-note { display: none !important; }
 html.mz-strip .modal-row { margin-top: 6px !important; }
+/* 1.5.0: the site's EXP box, compact (collapsed by default; opening it grows the strip via fitStrip) */
+html.mz-strip .exp-box { margin: 4px 0 0 !important; border-radius: 6px !important; }
+html.mz-strip .exp-box > summary { padding: 3px 8px !important; font-size: 12px !important; }
+html.mz-strip .exp-sum { font-size: 11px !important; }
+html.mz-strip .exp-list { padding: 2px 8px 4px !important; }
+html.mz-strip .exp-row { gap: 6px !important; padding: 2px 0 !important; font-size: 12px !important; grid-template-columns: minmax(60px, 1fr) auto auto 64px !important; }
+html.mz-strip .exp-spark { height: 16px !important; }
 `;
 
 const BAR_CSS = `

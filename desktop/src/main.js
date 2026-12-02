@@ -2,7 +2,9 @@
 
 const { app, BrowserWindow, Menu, Tray, dialog, ipcMain, nativeImage, screen, session, shell } = require('electron');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
+const { execFile } = require('child_process');
 const logic = require('./logic');
 const { cssFor, modeLabel, isStripMode } = require('./chrome');
 const { setupUpdater } = require('./updater');
@@ -39,6 +41,9 @@ if (!gotLock) {
   let panelHover = false;
   let panelDrag = null;
   let lastRows = [];
+  let inGame = false;
+  let gameTimer = null;
+  let gameChecking = false;
 
   const statePath = () => path.join(app.getPath('userData'), 'window-state.json');
   // Packaged: Resources/assets (extraResources). Development: desktop/assets.
@@ -106,7 +111,9 @@ if (!gotLock) {
       alwaysOnTop: state.alwaysOnTop,
       clickThrough: logic.wantsClickThrough(state),
       barCollapsed: !!state.barCollapsed,
-      panelOpen: !!state.panelOpen
+      panelOpen: !!state.panelOpen,
+      inGame,
+      playerName: playerName()
     };
   }
 
@@ -529,7 +536,8 @@ if (!gotLock) {
 
   function sendRowsToPanel() {
     if (!panelWin || panelWin.isDestroyed() || panelWin.webContents.isLoading()) return;
-    panelWin.webContents.send('mz-panel-rows', lastRows);
+    panelWin.webContents.send('mz-panel-rows', { rows: lastRows, badges: logic.panelBadges(lastRows) });
+    panelWin.webContents.send('mz-panel-style', { alpha: state.panelOpacity });
   }
 
   function syncPanel() {
@@ -553,6 +561,13 @@ if (!gotLock) {
     state.panelClickThrough = state.panelClickThrough === false;
     saveState();
     applyPanelMouse();
+    updateMenus();
+  }
+
+  function setPanelOpacity(value) {
+    state.panelOpacity = logic.normalizePanelOpacity(value);
+    saveState();
+    sendRowsToPanel();
     updateMenus();
   }
 
@@ -618,22 +633,136 @@ if (!gotLock) {
     saveStateSoon();
   }
 
+  /**
+   * Small text question in its own window (Electron has no window.prompt).
+   * Resolves with the text, or null when cancelled or closed.
+   */
+  function askText({ title, label, value, hint }) {
+    return new Promise(resolve => {
+      const parent = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
+      const win = new BrowserWindow({
+        width: 380,
+        height: 190,
+        parent,
+        modal: !!parent,
+        show: false,
+        frame: false,
+        resizable: false,
+        minimizable: false,
+        maximizable: false,
+        fullscreenable: false,
+        skipTaskbar: true,
+        alwaysOnTop: true,
+        backgroundColor: '#0b0907',
+        title,
+        icon: iconFile(),
+        webPreferences: {
+          preload: path.join(__dirname, 'ask-preload.js'),
+          contextIsolation: true,
+          nodeIntegration: false,
+          sandbox: true,
+          spellcheck: false
+        }
+      });
+      let done = false;
+      const finish = answer => {
+        if (done) return;
+        done = true;
+        ipcMain.removeListener('mz-ask-answer', onAnswer);
+        resolve(answer);
+        if (!win.isDestroyed()) win.destroy();
+      };
+      const onAnswer = (event, answer) => {
+        if (win.isDestroyed() || event.sender !== win.webContents) return;
+        finish(answer == null ? null : String(answer));
+      };
+      ipcMain.on('mz-ask-answer', onAnswer);
+      win.on('closed', () => finish(null));
+      win.webContents.on('will-navigate', event => event.preventDefault());
+      win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+      win.setAlwaysOnTop(true, 'screen-saver');
+      win.loadFile(path.join(__dirname, 'ask.html')).then(() => {
+        if (win.isDestroyed()) return;
+        win.webContents.send('mz-ask-init', { title, label, value: value || '', hint: hint || '' });
+        win.show();
+        win.focus();
+      }).catch(() => finish(null));
+    });
+  }
+
   async function changeRoom() {
     if (!mainWindow || mainWindow.isDestroyed()) return;
-    const current = state.room || 'genel';
-    let entered;
-    try {
-      entered = await mainWindow.webContents.executeJavaScript(
-        `prompt('Oda kodu (boş = genel)', ${JSON.stringify(current)})`
-      );
-    } catch {
-      return;
-    }
+    const entered = await askText({
+      title: 'Oda değiştir',
+      label: 'Oda kodu',
+      value: state.room || 'genel',
+      hint: 'Boş bırakırsan genel oda açılır'
+    });
     if (entered == null) return;
     state.room = logic.sanitizeRoom(entered) || 'genel';
     saveState();
     siteMarker = null;
     await loadSite();
+  }
+
+  // ---- Oyundayım: the game is found by its window title only (no memory, packets or injection) ----
+
+  function playerName() {
+    if (state.playerName) return state.playerName;
+    try {
+      return logic.sanitizeName(os.userInfo().username) || 'Oyuncu';
+    } catch {
+      return 'Oyuncu';
+    }
+  }
+
+  async function changePlayerName() {
+    const entered = await askText({
+      title: 'Oyuncu adı',
+      label: 'Sitede "🎮 … oyunda" yazısında görünecek ad',
+      value: playerName(),
+      hint: 'En çok 20 harf'
+    });
+    if (entered == null) return;
+    state.playerName = logic.sanitizeName(entered);
+    saveState();
+    sendChrome();
+  }
+
+  function runFile(file, args) {
+    return new Promise(resolve => {
+      execFile(file, args, { windowsHide: true, timeout: 10000, encoding: 'latin1', maxBuffer: 4 * 1024 * 1024 },
+        (error, stdout) => resolve(error ? null : String(stdout || '')));
+    });
+  }
+
+  /** Top-level window titles via tasklist (PowerShell as a fallback). Windows only. */
+  async function detectGame() {
+    if (process.platform !== 'win32') return false;
+    const list = await runFile('tasklist.exe', ['/v', '/fo', 'csv', '/nh']);
+    if (list != null) return logic.tasklistHasGame(list);
+    const ps = await runFile('powershell.exe', [
+      '-NoProfile', '-NonInteractive', '-Command',
+      "Get-Process | Where-Object { $_.MainWindowTitle } | ForEach-Object { $_.MainWindowTitle }"
+    ]);
+    if (ps == null) return false;
+    return ps.split(/\r?\n/).some(logic.isGameTitle);
+  }
+
+  async function pollGame() {
+    if (gameChecking) return;
+    gameChecking = true;
+    try {
+      const now = await detectGame();
+      if (now !== inGame) {
+        inGame = now;
+        updater.log('oyun penceresi', now ? 'açık' : 'kapalı');
+        sendChrome();
+        updateMenus();
+      }
+    } finally {
+      gameChecking = false;
+    }
   }
 
   function viewMenuItems() {
@@ -666,6 +795,15 @@ if (!gotLock) {
         checked: state.panelClickThrough !== false,
         click: () => togglePanelClickThrough()
       },
+      {
+        label: 'Sıra paneli saydamlığı',
+        submenu: logic.PANEL_OPACITIES.map(value => ({
+          label: '%' + Math.round(value * 100),
+          type: 'radio',
+          checked: state.panelOpacity === value,
+          click: () => setPanelOpacity(value)
+        }))
+      },
       { label: 'Sıra panelini sol alta al', enabled: !!panelWin, click: () => snapPanel() }
     ];
   }
@@ -678,6 +816,7 @@ if (!gotLock) {
         submenu: [
           { label: 'Yeniden yükle\tF5', click: () => reloadFromUser() },
           { label: 'Oda değiştir…', click: () => changeRoom() },
+          { label: 'Oyuncu adı…', click: () => changePlayerName() },
           { type: 'separator' },
           {
             label: quitLabel,
@@ -751,6 +890,7 @@ if (!gotLock) {
     tray.setContextMenu(Menu.buildFromTemplate([
       { label: logic.APP_TITLE, enabled: false },
       { label: 'Göster', click: () => reveal(true) },
+      { label: inGame ? '🎮 Oyunda: ' + playerName() : 'Oyun penceresi kapalı', enabled: false },
       { label: 'Normal görünüm', click: () => setMode('normal', { reveal: 'focus' }) },
       ...panelMenuItems(),
       { type: 'separator' },
@@ -771,6 +911,7 @@ if (!gotLock) {
       { label: 'Opaklığı azalt', click: () => bumpOpacity(-0.05) },
       { type: 'separator' },
       { label: 'Yeniden yükle', click: () => reloadFromUser() },
+      { label: 'Oyuncu adı…', click: () => changePlayerName() },
       { label: 'Güncellemeyi denetle', click: () => updater.check() },
       { type: 'separator' },
       {
@@ -878,6 +1019,7 @@ if (!gotLock) {
 
   app.on('before-quit', () => {
     clearInterval(pollTimer);
+    clearInterval(gameTimer);
     // Quitting keeps panelOpen (the panel returns next launch); just stop its window.
     closePanelWindow();
   });
@@ -889,6 +1031,7 @@ if (!gotLock) {
   function runLauncher() {
     launcher = createLauncher({
       version: app.getVersion(),
+      notes: logic.notesForVersion(app.getVersion()),
       iconFile: iconFile(),
       onUserClose: () => {
         updater.log('başlatıcı kullanıcı tarafından kapatıldı');
@@ -904,7 +1047,7 @@ if (!gotLock) {
       });
       if (result === 'installing') {
         // quitAndInstall is already running; only fall through if it failed to quit.
-        await pause(20000);
+        await pause(45000);
         if (!aborted && launcher) launcher.update({ stage: 'failed', text: 'Güncelleme kurulamadı' });
         await pause(1500);
       } else if (result === 'none') {
@@ -943,6 +1086,8 @@ if (!gotLock) {
       notify('Tıklama geçişi açık. Kapatmak için tepsi simgesine sağ tıklayın');
     }
     updater.start();
+    pollGame();
+    gameTimer = setInterval(pollGame, logic.GAME_POLL_MS);
     pollTimer = setInterval(pollSite, logic.POLL_MS);
     setTimeout(pollSite, 5000);
   });

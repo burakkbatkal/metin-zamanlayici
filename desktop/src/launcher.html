@@ -37,6 +37,11 @@
   .track.wait .fill { width: 35% !important; position: absolute; animation: slide 1.3s ease-in-out infinite; }
   @keyframes slide { 0% { left: -35%; } 100% { left: 100%; } }
   #detail { min-height: 18px; font-size: 12.5px; color: var(--mut); font-variant-numeric: tabular-nums; }
+  .notes { margin: 16px 0 0; text-align: left; border: 1px solid var(--bd); border-radius: 8px; background: rgba(11, 9, 7, .55); padding: 8px 12px 9px; }
+  .notes[hidden] { display: none; }
+  .notes h2 { margin: 0 0 4px; font-size: 11px; letter-spacing: .2em; text-transform: uppercase; color: var(--gold); font-weight: 700; }
+  .notes ul { margin: 0; padding: 0; list-style: none; font-size: 12.5px; line-height: 1.45; color: var(--tx); }
+  .notes li { margin: 1px 0; }
   #x {
     position: absolute; top: 6px; right: 8px; width: 26px; height: 26px; border: 0; background: transparent;
     color: var(--mut); font-size: 18px; line-height: 26px; cursor: pointer; border-radius: 6px; -webkit-app-region: no-drag;
@@ -53,10 +58,21 @@
   <div id="text">Güncellemeler kontrol ediliyor…</div>
   <div class="track wait" id="track"><div class="fill" id="fill"></div></div>
   <div id="detail">&nbsp;</div>
+  <div class="notes" id="notes" hidden><h2>Yenilikler</h2><ul id="notesList"></ul></div>
 </div>
 <script>
   const $ = id => document.getElementById(id);
-  window.mzLauncher.onInit(data => { $('ver').textContent = 'Sürüm ' + data.version; });
+  function setNotes(lines) {
+    if (!Array.isArray(lines)) return;
+    const list = $('notesList');
+    list.replaceChildren(...lines.slice(0, 8).map(line => {
+      const li = document.createElement('li');
+      li.textContent = String(line);
+      return li;
+    }));
+    $('notes').hidden = lines.length === 0;
+  }
+  window.mzLauncher.onInit(data => { $('ver').textContent = 'Sürüm ' + data.version; setNotes(data.notes); });
   window.mzLauncher.onStatus(status => {
     const text = $('text');
     text.textContent = status.text || '';
@@ -66,6 +82,7 @@
     track.className = hasPercent ? 'track' : 'track wait';
     if (hasPercent) $('fill').style.width = Math.max(0, Math.min(100, status.percent)) + '%';
     $('detail').textContent = status.detail || '\u00a0';
+    if (Array.isArray(status.notes) && status.notes.length) setNotes(status.notes);
   });
   $('x').addEventListener('click', () => window.mzLauncher.close());
 </script>

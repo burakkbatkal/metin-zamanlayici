@@ -360,6 +360,8 @@ function defaultState() {
     clickThrough: false,
     panelOpen: false,
     panelClickThrough: true,
+    panelOpacity: PANEL_OPACITY_DEFAULT,
+    playerName: '',
     barCollapsed: false,
     room: '',
     bounds: { normal: null, compact: null, frameless: null, transparent: null, panel: null }
@@ -385,11 +387,74 @@ function normalizeState(raw) {
     clickThrough: wasMini ? false : !!raw.clickThrough,
     panelOpen: !!raw.panelOpen,
     panelClickThrough: (raw.panelClickThrough == null ? raw.miniClickThrough : raw.panelClickThrough) !== false,
+    panelOpacity: normalizePanelOpacity(raw.panelOpacity),
+    playerName: sanitizeName(raw.playerName),
     barCollapsed: wasMini ? false : !!raw.barCollapsed,
     room: sanitizeRoom(raw.room || ''),
     bounds
   };
 }
+
+/** Background strength of the Sıra paneli (text stays sharp). */
+const PANEL_OPACITIES = [0.3, 0.5, 0.7, 0.85, 1];
+const PANEL_OPACITY_DEFAULT = 0.5;
+
+function normalizePanelOpacity(value) {
+  const n = Number(value);
+  if (value == null || !Number.isFinite(n)) return PANEL_OPACITY_DEFAULT;
+  let best = PANEL_OPACITIES[0];
+  for (const option of PANEL_OPACITIES) {
+    if (Math.abs(option - n) < Math.abs(best - n)) best = option;
+  }
+  return best;
+}
+
+/** Player name shown next to "oyunda": letters, digits, spaces and a few marks, 20 characters. */
+function sanitizeName(value) {
+  return String(value == null ? '' : value)
+    .replace(/[^0-9A-Za-zÇĞİÖŞÜçğıöşü _.\-]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 20);
+}
+
+/**
+ * Which panel rows get a badge: SIRADAKİ on the first row with a time, SON ÇIKAN on the
+ * last row with a time (it spawned most recently). Needs two timed rows for the second badge.
+ */
+function panelBadges(rows) {
+  const timed = [];
+  (Array.isArray(rows) ? rows : []).forEach((row, index) => {
+    if (row && row.secs != null) timed.push(index);
+  });
+  return {
+    next: timed.length ? timed[0] : -1,
+    last: timed.length > 1 ? timed[timed.length - 1] : -1
+  };
+}
+
+/** The game window is found by its title only (a top-level window title, nothing from the game). */
+const GAME_TITLE = 'HardMt2';
+
+function isGameTitle(title) {
+  return String(title == null ? '' : title).toLowerCase().includes(GAME_TITLE.toLowerCase());
+}
+
+/**
+ * Output of: tasklist /v /fo csv /nh
+ * Every CSV row ends with the window title. True when one of them names the game.
+ */
+function tasklistHasGame(stdout) {
+  const lines = String(stdout == null ? '' : stdout).split(/\r?\n/);
+  for (const line of lines) {
+    if (!line.startsWith('"')) continue;
+    const cells = line.slice(1, -1).split('","');
+    if (cells.length >= 2 && isGameTitle(cells[cells.length - 1])) return true;
+  }
+  return false;
+}
+
+const GAME_POLL_MS = 15 * 1000;
 
 const LAUNCHER_CHECK_TIMEOUT_MS = 10 * 1000;
 const LAUNCHER_STALL_MS = 45 * 1000;
@@ -415,6 +480,18 @@ function formatSpeed(bytesPerSecond) {
   return `${Math.round(n / 1024)} KB/sn`;
 }
 
+/** The bar never runs faster than minMs, so even a tiny update is visible. */
+const LAUNCHER_MIN_DOWNLOAD_MS = 2500;
+const LAUNCHER_INSTALL_HOLD_MS = 1500;
+
+function shownPercent(real, elapsedMs, minMs) {
+  const r = Math.min(100, Math.max(0, Number(real) || 0));
+  const min = minMs == null ? LAUNCHER_MIN_DOWNLOAD_MS : minMs;
+  if (!(min > 0)) return r;
+  const paced = Math.min(100, Math.max(0, (Number(elapsedMs) || 0) / min * 100));
+  return Math.min(r, paced);
+}
+
 function downloadStatus(version, progress) {
   const p = progress || {};
   const total = Number(p.total) > 0 ? Number(p.total) : 0;
@@ -425,15 +502,79 @@ function downloadStatus(version, progress) {
   const parts = [`%${Math.floor(percent)}`, `${formatMB(transferred)} / ${formatMB(total)} MB`];
   const speed = formatSpeed(p.bytesPerSecond);
   if (speed) parts.push(speed);
+  const size = total ? ` (${formatMB(total)} MB)` : '';
   return {
     stage: 'downloading',
-    text: `Yeni sürüm indiriliyor (${version})`,
+    text: `${version} indiriliyor${size}`,
     percent,
     detail: parts.join('  ·  ')
   };
 }
 
+/** Shown in the launcher's "Yenilikler" box when the release has no notes of its own. */
+const CHANGELOG = {
+  '1.5.0': [
+    'Sıra panelinde SON ÇIKAN rozeti ve saydamlık seçimi',
+    'Açılışta daha net güncelleme ekranı: indirme, kurulum ve yenilikler',
+    'Oyundayım: HardMt2 açıkken sitede 🎮 isim oyunda görünür',
+    'Oda değiştir ve oyuncu adı artık kendi küçük penceresinde',
+    'Sitedeki EXP kutusu şeritte de görünür (günlük kazanç, 7 gün)'
+  ],
+  '1.4.2': [
+    'Sıra paneli ayrı pencere oldu, ana pencere hep kontrol edilebilir',
+    'Sistem tepsisi simgesi düzeldi',
+    'Güncelleme yayını yarışı giderildi'
+  ]
+};
+
+const GENERIC_NOTE = /^(metin zamanlay[ıi]c[ıi] masa[üu]st[üu]|desktop)\s*v?[\d.]+$/i;
+
+/** Release notes (HTML or text, or a list of them) -> a few plain lines. */
+function releaseNotesText(notes) {
+  let raw = '';
+  if (typeof notes === 'string') raw = notes;
+  else if (Array.isArray(notes)) raw = notes.map(item => (item && item.note) || '').join('\n');
+  const text = raw
+    .replace(/<\s*li[^>]*>/gi, '\n• ')
+    .replace(/<\s*(br|\/p|\/h\d|\/div|\/ul|\/ol)[^>]*>/gi, '\n')
+    .replace(/<[^>]*>/g, '')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, '&');
+  return text
+    .split(/\r?\n/)
+    .map(line => line.replace(/^\s*[-*•]\s*/, '• ').trim())
+    .filter(line => line && line !== '•' && !GENERIC_NOTE.test(line))
+    .map(line => (line.startsWith('•') ? line : '• ' + line).slice(0, 120))
+    .slice(0, 8);
+}
+
+/** Notes for a version: the release's own, else the short local changelog, else nothing. */
+function notesForVersion(version, releaseNotes) {
+  const fromRelease = releaseNotesText(releaseNotes);
+  if (fromRelease.length) return fromRelease;
+  return (CHANGELOG[version] || []).map(line => '• ' + line);
+}
+
 module.exports = {
+  PANEL_OPACITIES,
+  PANEL_OPACITY_DEFAULT,
+  normalizePanelOpacity,
+  sanitizeName,
+  panelBadges,
+  GAME_TITLE,
+  GAME_POLL_MS,
+  isGameTitle,
+  tasklistHasGame,
+  LAUNCHER_MIN_DOWNLOAD_MS,
+  LAUNCHER_INSTALL_HOLD_MS,
+  shownPercent,
+  CHANGELOG,
+  releaseNotesText,
+  notesForVersion,
   LAUNCHER_CHECK_TIMEOUT_MS,
   LAUNCHER_STALL_MS,
   LAUNCHER_TEXT,
