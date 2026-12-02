@@ -6,6 +6,7 @@ const path = require('path');
 const logic = require('./logic');
 const { cssFor, modeLabel, isStripMode } = require('./chrome');
 const { setupUpdater } = require('./updater');
+const { createLauncher } = require('./launcher');
 
 app.setName(logic.APP_TITLE);
 app.setAppUserModelId('io.github.burakkbatkal.metin-zamanlayici');
@@ -22,6 +23,8 @@ if (!gotLock) {
   let tray = null;
   let state = logic.defaultState();
   let recreating = false;
+  let launcher = null;
+  let aborted = false;
   let showingOffline = false;
   let siteMarker = null;
   let pollTimer = null;
@@ -618,11 +621,12 @@ if (!gotLock) {
       siteMarker = null;
       loadSite();
     }
+    if (launcher) launcher.focus();
     reveal(true);
   });
 
   app.on('window-all-closed', () => {
-    if (!recreating) app.quit();
+    if (!recreating && !launcher) app.quit();
   });
 
   app.on('before-quit', () => {
@@ -633,15 +637,57 @@ if (!gotLock) {
     if (tray) tray.destroy();
   });
 
+  function runLauncher() {
+    launcher = createLauncher({
+      version: app.getVersion(),
+      iconFile: iconFile(),
+      onUserClose: () => {
+        updater.log('başlatıcı kullanıcı tarafından kapatıldı');
+        aborted = true;
+        launcher = null;
+        app.quit();
+      }
+    });
+    const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+    return launcher.loaded.then(async () => {
+      const result = await updater.runStartup(status => {
+        if (launcher) launcher.update(status);
+      });
+      if (result === 'installing') {
+        // quitAndInstall is already running; only fall through if it failed to quit.
+        await pause(20000);
+        if (!aborted && launcher) launcher.update({ stage: 'failed', text: 'Güncelleme kurulamadı' });
+        await pause(1500);
+      } else if (result === 'none') {
+        await pause(900);
+      } else {
+        await pause(1800);
+      }
+    }).catch(error => {
+      updater.log('başlatıcı hatası', error);
+    });
+  }
+
+  function closeLauncher() {
+    if (!launcher) return;
+    const old = launcher;
+    launcher = null;
+    old.close();
+  }
+
   app.whenReady().then(async () => {
     loadState();
     if (isStripMode(state.mode)) state.barCollapsed = true;
     wirePermissions();
+    await runLauncher();
+    if (aborted) return;
+    if (launcher) launcher.update({ stage: 'starting', text: logic.LAUNCHER_TEXT.starting });
     try { await session.defaultSession.clearCache(); } catch { /* fresh cache is best-effort */ }
     mainWindow = createWindow();
     applyChromeToWindow();
     createTray();
     updateMenus();
+    closeLauncher();
     await loadSite();
     if (state.mode === 'transparent' && state.clickThrough) {
       notify('Tıklama geçişi açık. Kapatmak için tepsi simgesine sağ tıklayın');

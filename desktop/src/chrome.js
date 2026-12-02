@@ -4,8 +4,23 @@ const { MODES } = require('./logic');
 
 /* Kompakt şerit and Çerçevesiz mini: four countdowns only. */
 const STRIP_CSS = `
+/* Strip look: change sizes and colours here, the rules below only use these. */
+html.mz-strip {
+  --mz-bg: #0b0907;
+  --mz-card-bg: #100e0c;
+  --mz-ch-size: 13px;
+  --mz-count-size: 32px;
+  --mz-time-size: 21px;
+  --mz-time-height: 34px;
+  --mz-time-weight: 900;
+  --mz-time-color: #ffffff;
+  --mz-time-bg: #000000;
+  --mz-time-border: #f3d48a;
+  --mz-btn-size: 12px;
+  --mz-text: #fff6d8;
+}
 html.mz-strip, html.mz-strip body {
-  background: #0b0907 !important;
+  background: var(--mz-bg) !important;
   overflow: hidden !important;
 }
 html.mz-strip main {
@@ -37,14 +52,14 @@ html.mz-strip .grid {
 html.mz-strip .card {
   padding: 3px 6px 4px !important;
   border-radius: 8px !important;
-  background: #100e0c !important;
+  background: var(--mz-card-bg) !important;
   box-shadow: none !important;
   cursor: pointer;
 }
 html.mz-strip .card:before { display: none !important; }
 html.mz-strip .top { justify-content: flex-start !important; margin: 0 !important; }
 html.mz-strip .top b {
-  font-size: 13px !important;
+  font-size: var(--mz-ch-size) !important;
   font-weight: 800 !important;
   line-height: 1.1 !important;
   padding: 1px 7px !important;
@@ -52,7 +67,7 @@ html.mz-strip .top b {
   opacity: 1 !important;
 }
 html.mz-strip .rem {
-  font-size: 32px !important;
+  font-size: var(--mz-count-size) !important;
   font-weight: 800 !important;
   line-height: 1 !important;
   margin: 1px 0 3px !important;
@@ -67,18 +82,28 @@ html.mz-strip input[type="time"] {
   width: 100% !important;
   margin: 0 !important;
   padding: 1px 2px !important;
-  height: 24px !important;
-  font-size: 15px !important;
-  font-weight: 800 !important;
+  height: var(--mz-time-height) !important;
+  font-size: var(--mz-time-size) !important;
+  font-weight: var(--mz-time-weight) !important;
+  font-variant-numeric: tabular-nums !important;
   line-height: 1 !important;
   text-align: center !important;
-  color: #fff6d8 !important;
-  -webkit-text-fill-color: #fff6d8 !important;
-  background: #000 !important;
-  border: 1px solid #e6c56a !important;
+  color: var(--mz-time-color) !important;
+  -webkit-text-fill-color: var(--mz-time-color) !important;
+  background: var(--mz-time-bg) !important;
+  border: 1px solid var(--mz-time-border) !important;
   border-radius: 4px !important;
   opacity: 1 !important;
   color-scheme: dark;
+}
+html.mz-strip input[type="time"]::-webkit-datetime-edit,
+html.mz-strip input[type="time"]::-webkit-datetime-edit-fields-wrapper,
+html.mz-strip input[type="time"]::-webkit-datetime-edit-hour-field,
+html.mz-strip input[type="time"]::-webkit-datetime-edit-minute-field,
+html.mz-strip input[type="time"]::-webkit-datetime-edit-second-field,
+html.mz-strip input[type="time"]::-webkit-datetime-edit-text {
+  font-weight: var(--mz-time-weight) !important;
+  color: var(--mz-time-color) !important;
 }
 html.mz-strip .row { display: none !important; }
 html.mz-strip .card.mz-reveal .row {
@@ -90,7 +115,7 @@ html.mz-strip .row button,
 html.mz-strip .mz-normal {
   flex: 1 1 auto !important;
   padding: 3px 2px !important;
-  font-size: 12px !important;
+  font-size: var(--mz-btn-size) !important;
   font-weight: 800 !important;
   line-height: 1.1 !important;
   color: #fff8e6 !important;

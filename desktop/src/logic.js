@@ -203,7 +203,55 @@ function normalizeState(raw) {
   };
 }
 
+const LAUNCHER_CHECK_TIMEOUT_MS = 10 * 1000;
+const LAUNCHER_STALL_MS = 45 * 1000;
+
+const LAUNCHER_TEXT = {
+  checking: 'Güncellemeler kontrol ediliyor…',
+  uptodate: 'Güncel',
+  installing: 'Kuruluyor…',
+  failed: 'Güncelleme kontrol edilemedi',
+  starting: 'Başlatılıyor…'
+};
+
+function formatMB(bytes) {
+  const n = Number(bytes);
+  if (!Number.isFinite(n) || n < 0) return '0,0';
+  return (n / (1024 * 1024)).toFixed(1).replace('.', ',');
+}
+
+function formatSpeed(bytesPerSecond) {
+  const n = Number(bytesPerSecond);
+  if (!Number.isFinite(n) || n <= 0) return '';
+  if (n >= 1024 * 1024) return `${formatMB(n)} MB/sn`;
+  return `${Math.round(n / 1024)} KB/sn`;
+}
+
+function downloadStatus(version, progress) {
+  const p = progress || {};
+  const total = Number(p.total) > 0 ? Number(p.total) : 0;
+  const transferred = Math.max(0, Number(p.transferred) || 0);
+  let percent = Number(p.percent);
+  if (!Number.isFinite(percent)) percent = total ? (transferred / total) * 100 : 0;
+  percent = Math.min(100, Math.max(0, percent));
+  const parts = [`%${Math.floor(percent)}`, `${formatMB(transferred)} / ${formatMB(total)} MB`];
+  const speed = formatSpeed(p.bytesPerSecond);
+  if (speed) parts.push(speed);
+  return {
+    stage: 'downloading',
+    text: `Yeni sürüm indiriliyor (${version})`,
+    percent,
+    detail: parts.join('  ·  ')
+  };
+}
+
 module.exports = {
+  LAUNCHER_CHECK_TIMEOUT_MS,
+  LAUNCHER_STALL_MS,
+  LAUNCHER_TEXT,
+  formatMB,
+  formatSpeed,
+  downloadStatus,
   SITE_URL,
   APP_TITLE,
   UPDATE_NOTIFICATION,
