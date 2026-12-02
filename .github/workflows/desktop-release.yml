@@ -1,0 +1,45 @@
+name: Desktop release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Build and publish Windows installers
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: npx electron-builder --win --x64 --publish always
+
+      - name: Confirm latest.yml for electron-updater
+        shell: pwsh
+        run: |
+          if (-not (Test-Path dist/latest.yml)) { throw "latest.yml missing" }
+          $text = Get-Content dist/latest.yml -Raw
+          if ($text -notmatch "version:") { throw "latest.yml has no version" }
+          if ($text -notmatch "MetinZamanlayici-Setup") { throw "latest.yml does not point at the NSIS setup" }
+          Write-Host $text
