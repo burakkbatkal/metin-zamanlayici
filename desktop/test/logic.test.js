@@ -135,7 +135,7 @@ test('release workflow publishes latest.yml with the Actions token', () => {
   assert.match(workflow, /latest\.yml/);
   assert.match(workflow, /--publish always/);
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '1.4.1');
+  assert.equal(pkg.version, '1.4.2');
   assert.equal(pkg.build.publish.provider, 'github');
   assert.equal(pkg.build.publish.owner, 'burakkbatkal');
   assert.equal(pkg.build.publish.repo, 'metin-zamanlayici');
@@ -152,8 +152,7 @@ test('view modes stay addressable and the shell has no global shortcuts', () => 
   assert.equal(logic.modeFromDigit('1').label, 'Kompakt şerit');
   assert.equal(logic.modeFromDigit('2').label, 'Çerçevesiz mini');
   assert.equal(logic.modeFromDigit('3').label, 'Yarı saydam');
-  assert.equal(logic.modeFromDigit('4').label, 'Mini sıra');
-  assert.equal(logic.modeFromDigit('5'), null);
+  assert.equal(logic.modeFromDigit('4'), null);
   assert.equal(logic.isFramelessMode('transparent'), true);
   assert.equal(logic.isFramelessMode('compact'), false);
   assert.equal(logic.isOverlayMode('compact'), true);
@@ -302,7 +301,7 @@ test('digit keys 0-3 switch views unless typing or modified', () => {
   assert.equal(logic.digitShortcut(key('1'), false).id, 'compact');
   assert.equal(logic.digitShortcut(key('2'), false).id, 'frameless');
   assert.equal(logic.digitShortcut(key('3'), false).id, 'transparent');
-  assert.equal(logic.digitShortcut(key('4'), false).id, 'mini');
+  assert.equal(logic.digitShortcut(key('4'), false), null);
   assert.equal(logic.digitShortcut(key('5'), false), null);
   assert.equal(logic.digitShortcut(key('a'), false), null);
   assert.equal(logic.digitShortcut(key('1'), true), null);
@@ -312,7 +311,7 @@ test('digit keys 0-3 switch views unless typing or modified', () => {
   assert.equal(logic.digitShortcut(key('1', { isAutoRepeat: true }), false), null);
   assert.equal(logic.digitShortcut({ type: 'keyUp', key: '1' }, false), null);
   const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8');
-  assert.match(main, /logic\.digitShortcut\(input, typing\)/);
+  assert.match(main, /logic\.digitAction\(input, typing\)/);
   assert.equal(main.includes('globalShortcut'), false);
   const preload = fs.readFileSync(path.join(__dirname, '..', 'src', 'preload.js'), 'utf8');
   assert.match(preload, /focusin/);
@@ -356,88 +355,134 @@ test('the app forces Chromium to tr-TR so time boxes stay 24-hour', () => {
   assert.ok(langAt !== -1 && (readyAt === -1 || langAt < readyAt));
 });
 
-test('Mini sıra is a fifth view: key 4, frameless, always on top, own window kind', () => {
-  assert.deepEqual(logic.MODES.map(mode => mode.id), ['normal', 'compact', 'frameless', 'transparent', 'mini']);
-  assert.equal(logic.MODES[4].label, 'Mini sıra');
-  assert.equal(logic.isFramelessMode('mini'), true);
-  assert.equal(logic.isOverlayMode('mini'), true);
-  assert.equal(logic.windowKind('mini'), 'mini');
+test('Sıra paneli is a separate window: no fifth view, key 4 toggles it', () => {
+  assert.deepEqual(logic.MODES.map(mode => mode.id), ['normal', 'compact', 'frameless', 'transparent']);
+  assert.equal(logic.isFramelessMode('mini'), false);
+  assert.equal(logic.isOverlayMode('mini'), false);
   assert.equal(logic.windowKind('frameless'), 'frameless');
-  assert.equal(logic.windowKind('transparent'), 'frameless');
   assert.equal(logic.windowKind('compact'), 'framed');
-  assert.equal(logic.windowKind('normal'), 'framed');
+  const key = (k, extra) => Object.assign({ type: 'keyDown', key: k }, extra || {});
+  assert.deepEqual(logic.digitAction(key('4'), false), { kind: 'panel' });
+  assert.equal(logic.digitAction(key('2'), false).mode.id, 'frameless');
+  assert.equal(logic.digitAction(key('4'), true), null);
+  assert.equal(logic.digitAction(key('4', { control: true }), false), null);
+  assert.equal(logic.digitAction(key('4', { isAutoRepeat: true }), false), null);
+  assert.equal(logic.digitAction(key('5'), false), null);
   const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8');
-  assert.match(main, /transparent:\s*mini/);
-  assert.match(main, /skipTaskbar:\s*mini/);
-  assert.match(main, /setAlwaysOnTop\([^)]*'screen-saver'\)/);
-  assert.match(main, /Mini sıra/);
-  assert.match(main, /Tıklama geçirsin/);
+  // the panel is its own BrowserWindow with its own page; the main window is never made see-through
+  assert.match(main, /panel-preload\.js/);
+  assert.match(main, /panel\.html/);
+  assert.match(main, /transparent:\s*true/);
+  assert.match(main, /skipTaskbar:\s*true/);
+  assert.match(main, /setAlwaysOnTop\(true, 'screen-saver'\)/);
+  assert.equal(/state\.mode === 'mini'|'mini'/.test(main), false);
+  assert.equal(main.includes('focusable'), false);
   assert.equal(main.includes('globalShortcut'), false);
-  const preload = fs.readFileSync(path.join(__dirname, '..', 'src', 'preload.js'), 'utf8');
-  assert.match(preload, /data-mode="mini"/);
-  // the shell only reads the page: no database code, no clicking of site buttons
-  assert.equal(/firebase/i.test(preload), false);
-  assert.equal(/\.click\(\)|dispatchEvent/.test(preload), false);
+  assert.match(main, /Normal görünüm/);
+  assert.match(main, /Sıra panelini kapat/);
+  assert.match(main, /Sıra panelini aç/);
 });
 
-test('Mini sıra position is remembered separately and defaults to the lower-left', () => {
-  const area = { x: 0, y: 0, width: 1920, height: 1040 };
-  const first = logic.miniBounds(area, null, [area], false);
-  assert.deepEqual(first, { x: 16, y: 1040 - 120 - 16, width: 220, height: 120 });
-  const saved = { x: 300, y: 500, width: 300, height: 110 };
-  assert.deepEqual(logic.miniBounds(area, saved, [area], false), { x: 300, y: 500, width: 220, height: 110 });
-  assert.deepEqual(logic.miniBounds(area, saved, [area], true), { x: 16, y: 1040 - 110 - 16, width: 220, height: 110 });
-  const gone = { x: 9000, y: 9000, width: 220, height: 120 };
-  assert.deepEqual(logic.miniBounds(area, gone, [area], false), first);
-  assert.deepEqual(logic.defaultBounds('mini', area), first);
-  const state = logic.normalizeState({
+test('panel on/off is a saved toggle and survives restarts', () => {
+  const off = logic.defaultState();
+  assert.equal(off.panelOpen, false);
+  const on = logic.togglePanel(off);
+  assert.equal(on.panelOpen, true);
+  assert.equal(logic.togglePanel(on).panelOpen, false);
+  assert.equal(off.panelOpen, false);
+  const reloaded = logic.normalizeState(JSON.parse(JSON.stringify(on)));
+  assert.equal(reloaded.panelOpen, true);
+  assert.equal(logic.normalizeState({ panelOpen: 'yes' }).panelOpen, true);
+  assert.equal(logic.normalizeState({}).panelOpen, false);
+  // a user close (×) goes through setPanelOpen(false); a quit never clears panelOpen
+  const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8');
+  assert.match(main, /type === 'close'\) setPanelOpen\(false\)/);
+  assert.match(main, /if \(state\.panelOpen\) createPanelWindow\(\)/);
+  const before = main.slice(main.indexOf("app.on('before-quit'"), main.indexOf("app.on('will-quit'"));
+  assert.doesNotMatch(before, /panelOpen\s*=/);
+  // closing the main window closes the panel too
+  assert.match(main, /win === mainWindow && !recreating\) closePanelWindow\(\)/);
+});
+
+test('a saved Mini sıra view from 1.4.1 recovers to Normal, with the panel keeping its spot', () => {
+  const stuck = logic.normalizeState({
     mode: 'mini',
-    bounds: { mini: { x: 30, y: 40, width: 220, height: 118 }, compact: { x: 1, y: 2, width: 900, height: 200 } }
+    alwaysOnTop: true,
+    clickThrough: true,
+    barCollapsed: true,
+    miniClickThrough: false,
+    bounds: { mini: { x: 30, y: 600, width: 220, height: 118 }, compact: { x: 1, y: 2, width: 900, height: 200 } }
   });
-  assert.equal(state.mode, 'mini');
-  assert.deepEqual(state.bounds.mini, { x: 30, y: 40, width: 220, height: 118 });
-  assert.deepEqual(state.bounds.compact, { x: 1, y: 2, width: 900, height: 200 });
-  assert.equal(logic.defaultState().bounds.mini, null);
-  const roundtrip = logic.normalizeState(JSON.parse(JSON.stringify(state)));
-  assert.deepEqual(roundtrip.bounds.mini, state.bounds.mini);
+  assert.equal(stuck.mode, 'normal');
+  assert.equal(stuck.alwaysOnTop, false);
+  assert.equal(stuck.clickThrough, false);
+  assert.equal(stuck.barCollapsed, false);
+  assert.equal(stuck.panelOpen, false);
+  assert.equal(stuck.panelClickThrough, false);
+  assert.deepEqual(stuck.bounds.panel, { x: 30, y: 600, width: 220, height: 118 });
+  assert.deepEqual(stuck.bounds.compact, { x: 1, y: 2, width: 900, height: 200 });
+  assert.equal('mini' in stuck.bounds, false);
+  assert.equal(logic.normalizeState({ mode: 'compact', alwaysOnTop: true }).alwaysOnTop, true);
+  assert.equal(logic.normalizeState({ mode: 'compact' }).mode, 'compact');
+  assert.equal(logic.normalizeState({ mode: 'whatever' }).mode, 'normal');
 });
 
-test('dragging the mini handle moves the window and keeps it on the screen', () => {
-  const start = { x: 100, y: 800, width: 220, height: 120 };
-  assert.deepEqual(logic.dragBounds(start, { x: 10, y: 10 }, { x: 60, y: -20 }), { x: 150, y: 770, width: 220, height: 120 });
+test('panel position is remembered separately and defaults to the lower-left', () => {
   const area = { x: 0, y: 0, width: 1920, height: 1040 };
-  assert.deepEqual(logic.clampIntoArea({ x: -50, y: 990, width: 220, height: 120 }, area), { x: 0, y: 920, width: 220, height: 120 });
-  assert.deepEqual(logic.clampIntoArea({ x: 1800, y: -5, width: 220, height: 120 }, area), { x: 1700, y: 0, width: 220, height: 120 });
+  const first = logic.panelBounds(area, null, [area], false);
+  assert.deepEqual(first, { x: 16, y: 1040 - 140 - 16, width: 236, height: 140 });
+  const saved = { x: 300, y: 500, width: 300, height: 110 };
+  assert.deepEqual(logic.panelBounds(area, saved, [area], false), { x: 300, y: 500, width: 236, height: 110 });
+  assert.deepEqual(logic.panelBounds(area, saved, [area], true), { x: 16, y: 1040 - 110 - 16, width: 236, height: 110 });
+  assert.deepEqual(logic.panelBounds(area, { x: 9000, y: 9000, width: 236, height: 120 }, [area], false).x, 16);
+  const state = logic.normalizeState({ bounds: { panel: { x: 30, y: 40, width: 236, height: 130 } } });
+  assert.deepEqual(state.bounds.panel, { x: 30, y: 40, width: 236, height: 130 });
+  assert.equal(logic.defaultState().bounds.panel, null);
+  assert.deepEqual(logic.normalizeState(JSON.parse(JSON.stringify(state))).bounds.panel, state.bounds.panel);
 });
 
-test('Mini sıra is click-through by default except over the drag handle', () => {
-  assert.equal(logic.defaultState().miniClickThrough, true);
-  assert.equal(logic.normalizeState({ miniClickThrough: false }).miniClickThrough, false);
-  assert.equal(logic.normalizeState({}).miniClickThrough, true);
-  const mini = { mode: 'mini', miniClickThrough: true, clickThrough: false };
-  assert.equal(logic.wantsClickThrough(mini), true);
-  assert.equal(logic.ignoreMouse(mini, false, false), true);
-  assert.equal(logic.ignoreMouse(mini, true, false), false);
-  assert.equal(logic.ignoreMouse(mini, false, true), false);
-  assert.equal(logic.ignoreMouse({ mode: 'mini', miniClickThrough: false }, false, false), false);
-  assert.equal(logic.ignoreMouse({ mode: 'transparent', clickThrough: true }, false, false), true);
-  assert.equal(logic.ignoreMouse({ mode: 'transparent', clickThrough: false }, false, false), false);
-  assert.equal(logic.ignoreMouse({ mode: 'compact', clickThrough: true, miniClickThrough: true }, false, false), false);
+test('dragging the panel handle moves the window and keeps it on the screen', () => {
+  const start = { x: 100, y: 800, width: 236, height: 130 };
+  assert.deepEqual(logic.dragBounds(start, { x: 10, y: 10 }, { x: 60, y: -20 }), { x: 150, y: 770, width: 236, height: 130 });
+  const area = { x: 0, y: 0, width: 1920, height: 1040 };
+  assert.deepEqual(logic.clampIntoArea({ x: -50, y: 990, width: 236, height: 130 }, area), { x: 0, y: 910, width: 236, height: 130 });
+  assert.deepEqual(logic.clampIntoArea({ x: 1800, y: -5, width: 236, height: 130 }, area), { x: 1684, y: 0, width: 236, height: 130 });
 });
 
-test('Mini sıra css hides the site, goes transparent, and colours rows per channel', () => {
-  const css = cssFor('mini');
-  assert.match(css, /html\.mz-mini main/);
-  assert.match(css, /background:\s*transparent/);
-  assert.match(css, /rgba\(12, 9, 7, 0\.5\)/);
-  assert.match(css, /\.mz-mini-row\.soon/);
-  assert.match(css, /\.mz-mini-row\.urgent/);
-  assert.match(css, /color:\s*var\(--cc\)/);
-  assert.doesNotMatch(cssFor('compact'), /mz-mini-row/);
-  assert.doesNotMatch(cssFor('normal'), /mz-mini-row/);
+test('panel is click-through except on its handle, and the main window never is (outside Yarı saydam)', () => {
+  assert.equal(logic.defaultState().panelClickThrough, true);
+  assert.equal(logic.panelIgnoreMouse({ panelClickThrough: true }, false, false), true);
+  assert.equal(logic.panelIgnoreMouse({ panelClickThrough: true }, true, false), false);
+  assert.equal(logic.panelIgnoreMouse({ panelClickThrough: true }, false, true), false);
+  assert.equal(logic.panelIgnoreMouse({ panelClickThrough: false }, false, false), false);
+  assert.equal(logic.wantsClickThrough({ mode: 'transparent', clickThrough: true }), true);
+  assert.equal(logic.wantsClickThrough({ mode: 'compact', clickThrough: true }), false);
+  assert.equal(logic.wantsClickThrough({ mode: 'normal', clickThrough: true }), false);
 });
 
-test('Mini sıra rows are read from the site cards, sorted by next spawn', () => {
+test('rows sent over IPC have a fixed, cleaned shape', () => {
+  const rows = logic.sanitizeRows([
+    { c: 3, secs: 13, rem: '00:13', at: '12:05:56', state: 'urgent' },
+    { c: 2, secs: 85, rem: '01:25', at: '12:07:08', state: 'soon', extra: '<img onerror=x>' },
+    { c: 1, secs: 307, rem: '<b>05:07</b>', at: '12:10:50', state: 'weird' },
+    { c: 4, secs: null, rem: '--:--', at: '', state: '' },
+    { c: 4, secs: 5, rem: '00:05', at: '', state: '' },
+    { c: 9, secs: 1, rem: '00:01', at: '', state: '' },
+    null
+  ]);
+  assert.deepEqual(rows, [
+    { c: 3, secs: 13, rem: '00:13', at: '12:05:56', state: 'urgent' },
+    { c: 2, secs: 85, rem: '01:25', at: '12:07:08', state: 'soon' },
+    { c: 1, secs: null, rem: '--:--', at: '', state: '' },
+    { c: 4, secs: null, rem: '--:--', at: '', state: '' }
+  ]);
+  for (const row of rows) assert.deepEqual(Object.keys(row), ['c', 'secs', 'rem', 'at', 'state']);
+  assert.deepEqual(logic.sanitizeRows('nope'), []);
+  assert.deepEqual(logic.sanitizeRows(undefined), []);
+  assert.equal(logic.sanitizeRows(new Array(10).fill({ c: 1, secs: 1, rem: '00:01', at: '', state: '' })).length, 1);
+});
+
+test('rows are read from the site cards in the main window and sorted by next spawn', () => {
   const preload = fs.readFileSync(path.join(__dirname, '..', 'src', 'preload.js'), 'utf8');
   const block = preload.slice(preload.indexOf('// <mini-rows>'), preload.indexOf('// </mini-rows>'));
   assert.ok(block.includes('function miniRows'));
@@ -452,12 +497,79 @@ test('Mini sıra rows are read from the site cards, sorted by next spawn', () =>
   assert.deepEqual(rows.map(row => row.c), [3, 2, 1, 4]);
   assert.equal(rows[0].state, 'urgent');
   assert.equal(rows[0].at, '12:05:56');
-  assert.equal(rows[2].rem, '05:07');
   assert.equal(rows[3].rem, '--:--');
-  assert.equal(rows[3].at, '');
-  assert.equal(rows[3].state, '');
-  const soon = miniRows([{ id: 'c2', rem: '02:00', at: 'Sonraki 1:00:00', cls: 'card soon' }, { id: 'c1', rem: '02:00', at: '', cls: 'card' }]);
-  assert.deepEqual(soon.map(row => row.c), [1, 2]);
-  assert.equal(soon[1].state, 'soon');
+  assert.equal(rows[3].secs, null);
+  // what the page produces passes the main-process check unchanged
+  assert.deepEqual(logic.sanitizeRows(rows), rows);
   assert.deepEqual(miniRows(null), []);
+  // read-only: the shell never clicks the site's buttons and has no database code
+  assert.equal(/firebase/i.test(preload), false);
+  assert.equal(/\.click\(\)|dispatchEvent/.test(preload), false);
+  assert.match(preload, /ipcRenderer\.send\('mz-rows'/);
+  assert.match(preload, /data-act="panel"/);
+  assert.match(preload, />Sıra paneli</);
+});
+
+test('the panel page is self-contained: title, column heads, SIRADAKİ badge, × button, no site', () => {
+  const dir = path.join(__dirname, '..', 'src');
+  const html = fs.readFileSync(path.join(dir, 'panel.html'), 'utf8');
+  for (const text of ['METİN SIRASI', 'kanal', 'kalan', 'çıkış saati', 'SIRADAKİ', 'id="x"', 'Paneli kapat']) {
+    assert.ok(html.includes(text), text);
+  }
+  assert.ok(!/firebase|https?:\/\//i.test(html));
+  assert.match(html, /script-src 'unsafe-inline'/);
+  const preload = fs.readFileSync(path.join(dir, 'panel-preload.js'), 'utf8');
+  assert.match(preload, /exposeInMainWorld\('mzPanel'/);
+  assert.ok(!/firebase/i.test(preload));
+});
+
+test('launcher page may run its inline script (CSP allows it)', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'src', 'launcher.html'), 'utf8');
+  assert.match(html, /script-src 'unsafe-inline'/);
+});
+
+test('tray icon files ship next to the app, not inside the asar', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
+  const extra = pkg.build.extraResources;
+  assert.ok(Array.isArray(extra) && extra.length === 1);
+  assert.equal(extra[0].from, 'assets');
+  assert.equal(extra[0].to, 'assets');
+  for (const name of ['tray-16.png', 'tray-32.png', 'tray-48.png', 'icon.ico', 'icon.png']) {
+    assert.ok(extra[0].filter.includes(name), name + ' in extraResources');
+    assert.ok(fs.existsSync(path.join(__dirname, '..', 'assets', name)), name + ' exists');
+  }
+  const png = file => fs.readFileSync(path.join(__dirname, '..', 'assets', file));
+  for (const [file, size] of [['tray-16.png', 16], ['tray-32.png', 32], ['tray-48.png', 48]]) {
+    const data = png(file);
+    assert.equal(data.readUInt32BE(16), size);
+    assert.equal(data.readUInt32BE(20), size);
+  }
+  assert.equal(
+    logic.assetFile('C:\\App\\resources', true, '/src', 'tray-16.png').replace(/\\/g, '/'),
+    'C:/App/resources/assets/tray-16.png'.replace(/\\/g, '/')
+  );
+  assert.equal(
+    logic.assetFile('/x/resources', false, path.join('/repo', 'desktop', 'src'), 'icon.png'),
+    path.join('/repo', 'desktop', 'assets', 'icon.png')
+  );
+  const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8');
+  assert.match(main, /logic\.assetFile\(process\.resourcesPath, app\.isPackaged/);
+  assert.match(main, /tray-16\.png/);
+  assert.match(main, /setToolTip\(logic\.APP_TITLE\)/);
+  assert.equal(logic.APP_TITLE, 'Metin Zamanlayıcı');
+  assert.doesNotMatch(main, /page-title-updated/);
+  assert.match(main, /tray\.on\('click', \(\) => reveal\(true\)\)/);
+});
+
+test('release workflow creates the release first so parallel publishers do not race', () => {
+  const workflow = fs.readFileSync(path.join(__dirname, '..', '..', '.github', 'workflows', 'desktop-release.yml'), 'utf8');
+  const make = workflow.indexOf('Make sure the release exists');
+  const build = workflow.indexOf('Build and publish Windows installers');
+  assert.ok(make > 0 && build > make, 'release step comes before the build');
+  assert.match(workflow, /gh release create \$tag/);
+  assert.match(workflow, /--target "\$\{\{ github\.sha \}\}"/);
+  assert.match(workflow, /gh release list/);
+  assert.match(workflow, /github\.ref_type/);
+  assert.match(workflow, /tags:[\s\S]*v\*/);
+  assert.match(workflow, /startsWith\(github\.ref, 'refs\/tags\/v'\)/);
 });
