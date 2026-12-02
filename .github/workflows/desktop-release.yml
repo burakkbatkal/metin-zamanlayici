@@ -45,7 +45,12 @@ jobs:
             Write-Host "release $tag already exists"
           } else {
             Write-Host "creating release $tag at ${{ github.sha }}"
-            gh release create $tag --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "$tag" --notes "Metin Zamanlayıcı masaüstü $tag"
+            $notesFile = "release-notes/$version.md"
+            if (Test-Path $notesFile) {
+              gh release create $tag --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "$tag" --notes-file $notesFile
+            } else {
+              gh release create $tag --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "$tag" --notes "Metin Zamanlayıcı masaüstü $tag"
+            }
             if ($LASTEXITCODE -ne 0) { throw "could not create release $tag" }
           }
 
