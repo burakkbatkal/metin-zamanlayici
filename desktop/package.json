@@ -1,0 +1,66 @@
+{
+  "name": "metin-zamanlayici",
+  "version": "1.2.0",
+  "private": true,
+  "description": "Metin Zamanlayıcı Windows masaüstü uygulaması",
+  "author": "Burak",
+  "main": "src/main.js",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/burakkbatkal/metin-zamanlayici.git"
+  },
+  "homepage": "https://burakkbatkal.github.io/metin-zamanlayici/",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test",
+    "dist": "electron-builder --win --x64",
+    "dist:publish": "electron-builder --win --x64 --publish always",
+    "icon": "python3 scripts/make-icon.py"
+  },
+  "dependencies": {
+    "electron-updater": "6.8.11"
+  },
+  "devDependencies": {
+    "electron": "45.5.0",
+    "electron-builder": "26.18.1"
+  },
+  "build": {
+    "appId": "io.github.burakkbatkal.metin-zamanlayici",
+    "productName": "Metin Zamanlayıcı",
+    "executableName": "MetinZamanlayici",
+    "directories": {
+      "output": "dist",
+      "buildResources": "assets"
+    },
+    "asar": true,
+    "electronUpdaterCompatibility": ">=6.0.0",
+    "publish": {
+      "provider": "github",
+      "owner": "burakkbatkal",
+      "repo": "metin-zamanlayici",
+      "releaseType": "release"
+    },
+    "win": {
+      "target": [
+        { "target": "nsis", "arch": ["x64"] },
+        { "target": "portable", "arch": ["x64"] }
+      ],
+      "icon": "assets/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "allowElevation": true,
+      "shortcutName": "Metin Zamanlayıcı",
+      "uninstallDisplayName": "Metin Zamanlayıcı",
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "MetinZamanlayici-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "MetinZamanlayici-Portable-${version}.${ext}"
+    }
+  }
+}
