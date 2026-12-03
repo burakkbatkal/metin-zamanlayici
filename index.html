@@ -128,13 +128,19 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--gold2);outline-
 .modal-row{display:flex;gap:8px;margin-top:12px}
 .modal-row button{flex:1}
 #maintYes{background:linear-gradient(180deg,#7a5a22,#4e3814);border-color:var(--gold);color:#fff1c4;font-weight:700}
+html.mz-app .dl-app{display:none}
+.dl-app{margin:0 auto 10px;max-width:680px;text-align:center;font-size:.8rem;color:var(--mut);line-height:1.35}
+.dl-app a{color:var(--gold);text-decoration:none;border-bottom:1px solid color-mix(in srgb,var(--gold) 40%,transparent)}
+.dl-app a:hover{color:var(--gold2);border-bottom-color:var(--gold2)}
+.dl-app .dl-hint{color:var(--mut)}
 @media (max-width:480px){main{padding:14px 10px 30px}.rem{font-size:2.6rem}.next{font-size:1rem;padding:10px 12px}.set label{flex:1 1 45%}.row button{padding:5px 6px}.undo{font-size:.7rem;padding:4px 10px}.hdr{flex-wrap:nowrap;gap:8px}.hdr h1{font-size:1.22rem;letter-spacing:.04em;flex:1;min-width:0;text-align:left}.pres-btn,.maint-btn{padding:4px 8px;font-size:.72rem}.hepsi-btn{padding:8px 12px;font-size:.95rem}}
 </style>
+<script>if(window.mzApp)document.documentElement.classList.add('mz-app');</script>
 </head>
 <body>
 <main>
   <div class="hdr">
-    <h1>Metin Zamanlayıcı <small style="font-size:.8rem;color:var(--mut)">v7.8 · Ortak veri</small></h1>
+    <h1>Metin Zamanlayıcı <small style="font-size:.8rem;color:var(--mut)">v8.0 · Ortak veri</small></h1>
     <div class="pres">
       <button type="button" id="maintBtn" class="maint-btn">🔧 Bakım</button>
       <button type="button" id="presBtn" class="pres-btn" aria-pressed="false">Oyunda değilim</button>
@@ -142,6 +148,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--gold2);outline-
     </div>
   </div>
   <div class="orn"></div>
+  <p class="dl-app" id="dlApp"><a href="https://github.com/burakkbatkal/metin-zamanlayici/releases/latest" target="_blank" rel="noopener noreferrer">Masaüstü uygulamasını indir (Windows)</a><span class="dl-hint"> · Kurarken Windows onay sorar</span></p>
   <details class="help"><summary>Nasıl kullanılır?</summary><p>Her kanal için metnin çıktığı bir saati gir. Varsayılan döngü 7 dk 45 sn (7.75 dk) olarak ayarlıdır; metin çıkmadan önce ve çıktığında sesli uyarı verir. Sekme açık kalmalı. Sapmayı ölçmek için: saat tuttuysa "Tuttu"ya, farklı çıktıysa çıktığı anda "Şimdi çıktı"ya bas; sapma ve gerçek döngü kartta görünür. Sunucu bakıma girince üstteki Bakım tuşuyla saatleri sıfırla (açılış 08:00); açılınca Hepsi çıktı veya kanallarda Şimdi çıktı'ya bas.</p></details>
   <div class="sub" id="sync">Ortak veri: bağlanıyor…</div>
   <div class="sub" id="who"></div>
