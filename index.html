@@ -87,23 +87,41 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--gold2);outline-
 .exp-sum{font-family:inherit;font-size:.8rem;font-weight:600;letter-spacing:0;color:var(--mut);margin-left:6px}
 .exp-sum b{color:#7ee2a0}
 .exp-list{padding:6px 12px 8px}
-.exp-row{display:grid;grid-template-columns:minmax(88px,1fr) auto auto;align-items:center;gap:8px 18px;padding:7px 2px;border-bottom:1px solid rgba(74,61,42,.6);font-size:.9rem;font-variant-numeric:tabular-nums}
+.exp-row{display:grid;grid-template-columns:minmax(88px,1fr) auto;align-items:center;gap:8px 18px;padding:7px 2px;border-bottom:1px solid rgba(74,61,42,.6);font-size:.9rem;font-variant-numeric:tabular-nums}
 .exp-row:last-child{border-bottom:0}
 .exp-nm{font-weight:700;color:var(--tx)}
 .exp-nm small{display:block;font-weight:600;font-size:.74rem;color:var(--mut)}
-.exp-now{text-align:right;min-width:13rem}
+.exp-now{text-align:right}
 .exp-val{display:block;font-weight:800;color:var(--gold2)}
-.exp-hour{display:block;font-weight:800;color:#7ee2a0}
-.exp-hour.zero{color:var(--mut);font-weight:700}
-.exp-hour small{font-weight:600;font-size:.72rem;color:var(--mut);margin-left:.35em}
-.exp-times{display:block;font-size:.7rem;color:var(--mut)}
-.exp-side{display:flex;flex-direction:column;align-items:flex-end;gap:2px;min-width:74px}
-.exp-today{font-size:.7rem;color:var(--mut);white-space:nowrap}
-.exp-spark{display:flex;align-items:flex-end;gap:2px;height:22px}
-.exp-spark i{display:block;width:8px;min-height:2px;border-radius:2px 2px 0 0;background:rgba(126,226,160,.45)}
-.exp-spark i.td{background:#7ee2a0;box-shadow:0 0 6px rgba(126,226,160,.7)}
+.exp-today{display:block;margin-top:2px;font-weight:800;font-size:1.02rem;color:#7ee2a0;white-space:nowrap}
+.exp-today.zero{color:var(--mut);font-weight:700;font-size:.85rem}
 .exp-empty{padding:6px 2px;font-size:.85rem;color:var(--mut)}
-@media (max-width:520px){.exp-row{grid-template-columns:1fr auto}.exp-side{flex-direction:row;align-items:center;gap:8px}}
+@media (max-width:520px){.exp-row{grid-template-columns:1fr auto}.exp-today{font-size:.95rem}}
+.exp-card{margin:10px 0 0;padding:10px 12px 12px;border:1px solid var(--bd);border-radius:10px;background:linear-gradient(180deg,var(--card2),var(--card));box-shadow:inset 0 1px 0 rgba(255,230,170,.06)}
+.exp-card:first-child{margin-top:4px}
+.exp-card .exp-row{border-bottom:0;padding:0;margin:0}
+.exp-more{margin-top:8px}
+.exp-more>summary{cursor:pointer;font-size:.78rem;color:var(--mut);user-select:none}
+.exp-more>summary:hover{color:var(--tx)}
+.exp-more[open]>summary{color:var(--gold);margin-bottom:2px}
+.exp-h{margin:10px 0 6px;font-family:"Cinzel",serif;font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--gold)}
+.exp-hours{display:flex;align-items:flex-end;gap:3px;overflow-x:auto;padding:2px 0 0;min-height:72px}
+.exp-hourbar{flex:1 1 0;min-width:22px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:2px;cursor:default}
+.exp-hourbar .col{display:flex;align-items:flex-end;justify-content:center;height:52px;width:100%}
+.exp-hourbar i{display:block;width:100%;max-width:16px;margin:0 auto;min-height:2px;border-radius:2px 2px 0 0;background:rgba(126,226,160,.28)}
+.exp-hourbar.on i{background:#7ee2a0;box-shadow:0 0 6px rgba(126,226,160,.45)}
+.exp-hourbar.now i{background:#7ee2a0;box-shadow:0 0 6px rgba(126,226,160,.7)}
+.exp-hourbar .n{font-size:.6rem;color:var(--mut);font-variant-numeric:tabular-nums;line-height:1.1;white-space:nowrap}
+.exp-hourbar.on .n{color:#9ae7b6}
+.exp-hourbar .lbl{font-size:.6rem;color:var(--mut)}
+.exp-days{width:100%;border-collapse:collapse;font-size:.82rem;font-variant-numeric:tabular-nums}
+.exp-days th{text-align:left;font-weight:600;color:var(--mut);font-size:.7rem;letter-spacing:.04em;padding:2px 8px 5px 0}
+.exp-days th:not(:first-child),.exp-days td:not(:first-child){text-align:right}
+.exp-days td{padding:5px 8px 5px 0;border-top:1px solid rgba(74,61,42,.55)}
+.exp-days tr.today td{color:var(--gold2)}
+.exp-days .g{color:#7ee2a0;font-weight:700}
+.exp-days .z{color:var(--mut);font-weight:600}
+@media (max-width:520px){.exp-hourbar{min-width:20px}.exp-days{font-size:.78rem}}
 #toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:linear-gradient(180deg,#3a2f20,#251e15);border:1px solid var(--gold);color:var(--gold2);padding:10px 16px;border-radius:8px;font-weight:600;display:none;max-width:90vw;box-shadow:0 8px 24px rgba(0,0,0,.6)}
 .hdr{display:flex;align-items:center;justify-content:center;gap:10px 14px;flex-wrap:wrap;margin:0 0 6px}
 .hdr h1{margin:0}
@@ -146,7 +164,7 @@ html.mz-app .dl-app{display:none}
 <body>
 <main>
   <div class="hdr">
-    <h1>Metin Zamanlayıcı <small style="font-size:.8rem;color:var(--mut)">v8.1 · Ortak veri</small></h1>
+    <h1>Metin Zamanlayıcı <small style="font-size:.8rem;color:var(--mut)">v8.2 · Ortak veri</small></h1>
     <div class="pres">
       <button type="button" id="maintBtn" class="maint-btn">🔧 Bakım</button>
       <button type="button" id="presBtn" class="pres-btn" aria-pressed="false">Oyunda değilim</button>
@@ -368,12 +386,6 @@ const EXP_TZ = 3 * 3600 * 1000; // İstanbul, sabit UTC+3
 const EXP_DAYS = 7;
 let expReadings = [];
 const expDay = t => Math.floor((t + EXP_TZ) / 86400000);
-function expClock(t) {
-  const d = new Date(t + EXP_TZ), p = n => String(n).padStart(2, '0');
-  const hm = p(d.getUTCHours()) + ':' + p(d.getUTCMinutes());
-  const diff = expDay(Date.now()) - expDay(t);
-  return diff === 0 ? hm : diff === 1 ? 'dün ' + hm : p(d.getUTCDate()) + '.' + p(d.getUTCMonth() + 1) + ' ' + hm;
-}
 function fmtExp(n) {
   const a = Math.abs(n), f = (v, k) => (v).toFixed(k).replace('.', ',');
   if (a >= 1e9) return f(n / 1e9, 2) + ' B';
@@ -385,13 +397,6 @@ function fmtExpFull(n) {
   const sign = n < 0 ? '-' : '';
   return sign + String(Math.abs(Math.round(n))).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 }
-function expHourSpan(prev, last) {
-  const min = Math.max(1, Math.round((last.t - prev.t) / 60000));
-  if (min >= 45 && min <= 75) return 'son 1 saatte';
-  if (min < 45) return 'son ' + min + " dk'da";
-  const m = min % 60;
-  return (m <= 10 || m >= 50) ? ('son ' + Math.round(min / 60) + ' saatte') : ('son ' + Math.floor(min / 60) + ' sa ' + m + " dk'da");
-}
 // Seviye atlayınca exp sıfırlanır: o adımda yeni exp sayılır (atlanan seviyenin kalanı bilinmez).
 function expGain(list) {
   let gain = 0, up = 0;
@@ -402,6 +407,56 @@ function expGain(list) {
   }
   return { gain, up };
 }
+function expClosest(list, bound, prefer) {
+  let best = null, bestD = Infinity;
+  for (let i = 0; i < list.length; i++) {
+    const r = list[i], d = Math.abs(r.t - bound);
+    if (!best || d < bestD || (d === bestD && ((prefer === 'start' && r.t <= bound) || (prefer === 'end' && r.t >= bound)))) {
+      best = r; bestD = d;
+    }
+  }
+  return best;
+}
+function expSlice(list, a, b) {
+  const t0 = Math.min(a.t, b.t), t1 = Math.max(a.t, b.t);
+  return list.filter(r => r.t >= t0 && r.t <= t1);
+}
+function expBoundGain(list, start, end) {
+  const a = expClosest(list, start, 'start'), b = expClosest(list, end, 'end');
+  if (!a || !b || a.t === b.t) return { gain: 0, up: 0 };
+  return expGain(expSlice(list, a, b));
+}
+function expHourSlots(list, now) {
+  const day0 = expDay(now) * 86400000 - EXP_TZ;
+  const curH = new Date(now + EXP_TZ).getUTCHours();
+  const slots = [];
+  for (let h = 0; h <= curH; h++) {
+    const start = day0 + h * 3600000, end = start + 3600000;
+    slots.push({ h: h, start: start, end: end, gain: expBoundGain(list, start, end).gain });
+  }
+  return slots;
+}
+const EXP_AY = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
+function expDateLabel(t) {
+  const d = new Date(t + EXP_TZ);
+  return d.getUTCDate() + ' ' + EXP_AY[d.getUTCMonth()];
+}
+function expDayRows(list, now) {
+  const today = expDay(now), rows = [];
+  for (let d = today - EXP_DAYS + 1; d <= today; d++) {
+    const start = d * 86400000 - EXP_TZ, end = start + 86400000;
+    const ofDay = list.filter(r => expDay(r.t) === d);
+    const last = ofDay.length ? ofDay[ofDay.length - 1] : null;
+    const g = last ? expBoundGain(list, start, end).gain : 0;
+    rows.push({ d: d, start: start, gain: g, level: last ? last.level : null, rank: last ? last.rank : null, today: d === today });
+  }
+  rows.reverse();
+  return rows;
+}
+function expHourRange(h) {
+  const p = n => String(n).padStart(2, '0');
+  return p(h) + ':00–' + p(h === 23 ? 0 : h + 1) + ':00';
+}
 function expStats(readings, now) {
   const today = expDay(now), by = {};
   readings.forEach(r => { (by[r.name] = by[r.name] || []).push(r); });
@@ -409,12 +464,10 @@ function expStats(readings, now) {
   return Object.keys(by).sort((a, b) => (prefer[a] ?? 100) - (prefer[b] ?? 100) || a.localeCompare(b, 'tr')).map(name => {
     const list = by[name].sort((a, b) => a.t - b.t), days = {};
     list.forEach(r => { (days[expDay(r.t)] = days[expDay(r.t)] || []).push(r); });
-    const spark = [];
-    for (let d = today - EXP_DAYS + 1; d <= today; d++) spark.push(days[d] ? expGain(days[d]).gain : 0);
     const t = expGain(days[today] || []);
-    const last = list[list.length - 1], prev = list.length > 1 ? list[list.length - 2] : null;
-    const hour = prev ? expGain([prev, last]) : { gain: 0, up: 0 };
-    return { name, last, prev, hourGain: hour.gain, hourUp: hour.up, gain: t.gain, up: t.up, hasToday: !!days[today], spark };
+    const last = list[list.length - 1];
+    return { name, last, up: t.up, hasToday: !!days[today],
+      hours: expHourSlots(list, now), days: expDayRows(list, now) };
   });
 }
 function renderExp() {
@@ -422,33 +475,57 @@ function renderExp() {
   if (!box || !sum) return;
   const stats = expStats(expReadings, Date.now());
   if (!stats.length) { box.innerHTML = '<div class="exp-empty">Henüz okuma yok.</div>'; sum.textContent = 'veri bekleniyor'; return; }
-  const hourish = stats.length && stats.every(s => {
-    if (!s.prev) return false;
-    const min = Math.round((s.last.t - s.prev.t) / 60000);
-    return min >= 45 && min <= 75;
-  });
-  sum.innerHTML = stats.map(s => {
-    if (!s.prev) return esc(s.name) + ' <b>—</b>';
-    return esc(s.name) + ' <b>+' + fmtExpFull(s.hourGain) + '</b>';
-  }).join(' &middot; ') + (hourish ? ' son 1 saatte' : '');
+  sum.innerHTML = stats.map(s => esc(s.name) + ' <b>' + fmtExpFull(s.last.exp) + '</b>').join(' &middot; ');
   box.innerHTML = stats.map(s => {
-    const max = Math.max(1, ...s.spark);
-    const bars = s.spark.map((g, i) => '<i' + (i === s.spark.length - 1 ? ' class="td"' : '') + ' style="height:' + Math.max(2, Math.round(g / max * 22)) + 'px" title="' + fmtExp(g) + '"></i>').join('');
-    let hourHtml;
-    if (!s.prev) {
-      hourHtml = '<span class="exp-hour zero">önceki okuma yok</span><span class="exp-times">son ' + expClock(s.last.t) + '</span>';
-    } else {
-      const cls = 'exp-hour' + (s.hourGain ? '' : ' zero');
-      const up = s.hourUp ? ' · ▲' + s.hourUp + ' Lv' : '';
-      hourHtml = '<span class="' + cls + '">+' + fmtExpFull(s.hourGain) + '<small>' + expHourSpan(s.prev, s.last) + up + '</small></span>' +
-        '<span class="exp-times">' + expClock(s.prev.t) + ' → ' + expClock(s.last.t) + '</span>';
-    }
-    const todayBit = s.up ? 'bugün +' + fmtExp(s.gain) + ' · ▲' + s.up + ' Lv' : (s.hasToday ? 'bugün +' + fmtExp(s.gain) : 'bugün okuma yok');
-    return '<div class="exp-row">' +
+    const todayRow = (s.days || []).find(r => r.today);
+    const todayGain = todayRow ? todayRow.gain : 0;
+    let todayBit, todayCls = 'exp-today';
+    if (!s.hasToday) { todayBit = 'Bugün okuma yok'; todayCls += ' zero'; }
+    else todayBit = 'Bugün +' + fmtExpFull(todayGain) + (s.up ? ' · ▲' + s.up + ' Lv' : '');
+    const hMax = Math.max(1, ...s.hours.map(x => x.gain));
+    const curH = s.hours.length ? s.hours[s.hours.length - 1].h : -1;
+    const hourBars = s.hours.map(x => {
+      const on = x.gain > 0, nowBar = x.h === curH;
+      const cls = 'exp-hourbar' + (on ? ' on' : '') + (nowBar ? ' now' : '');
+      const label = expHourRange(x.h) + ' +' + fmtExpFull(x.gain);
+      const ht = Math.max(2, Math.round(x.gain / hMax * 52));
+      return '<div class="' + cls + '" title="' + label + '"><div class="col"><i style="height:' + ht + 'px"></i></div>' +
+        '<span class="n">' + (on ? '+' + fmtExp(x.gain) : '0') + '</span><span class="lbl">' + String(x.h).padStart(2, '0') + '</span></div>';
+    }).join('');
+    const dayRows = s.days.map(r => {
+      const gcls = r.gain ? 'g' : 'z';
+      const lv = r.level == null ? '—' : String(r.level);
+      const rk = r.rank == null ? '—' : '#' + r.rank;
+      return '<tr' + (r.today ? ' class="today"' : '') + '><td>' + expDateLabel(r.start) + (r.today ? ' (bugün)' : '') + '</td>' +
+        '<td class="' + gcls + '">+' + fmtExpFull(r.gain) + '</td><td>' + lv + '</td><td>' + rk + '</td></tr>';
+    }).join('');
+    return '<div class="exp-card"><div class="exp-row">' +
       '<span class="exp-nm">' + esc(s.name) + '<small>Lv ' + s.last.level + ' &middot; #' + s.last.rank + '</small></span>' +
-      '<span class="exp-now"><span class="exp-val">' + fmtExpFull(s.last.exp) + '</span>' + hourHtml + '</span>' +
-      '<span class="exp-side"><span class="exp-spark" title="son 7 gün">' + bars + '</span><span class="exp-today">' + todayBit + '</span></span></div>';
+      '<span class="exp-now"><span class="exp-val">' + fmtExpFull(s.last.exp) + '</span><span class="' + todayCls + '">' + todayBit + '</span></span></div>' +
+      '<details class="exp-more" data-name="' + esc(s.name) + '"><summary>Detay</summary>' +
+      '<div class="exp-h">Bugün saat saat</div><div class="exp-hours">' + hourBars + '</div>' +
+      '<div class="exp-h">Son 7 gün</div><table class="exp-days"><thead><tr><th>Tarih</th><th>EXP</th><th>Seviye</th><th>Sıra</th></tr></thead><tbody>' +
+      dayRows + '</tbody></table></details></div>';
   }).join('');
+  bindExpMore(box);
+}
+const EXP_MORE_LS = 'metin-exp-detay';
+function expMoreSaved() {
+  try { return JSON.parse(localStorage.getItem(EXP_MORE_LS) || '{}') || {}; } catch (e) { return {}; }
+}
+function bindExpMore(box) {
+  const saved = expMoreSaved();
+  box.querySelectorAll('details.exp-more').forEach(d => {
+    const name = d.getAttribute('data-name') || '';
+    if (saved[name]) d.open = true;
+    d.addEventListener('toggle', () => {
+      try {
+        const o = expMoreSaved();
+        if (d.open) o[name] = 1; else delete o[name];
+        localStorage.setItem(EXP_MORE_LS, JSON.stringify(o));
+      } catch (e) {}
+    });
+  });
 }
 function watchExp(db) {
   const box = document.getElementById('expBox');
