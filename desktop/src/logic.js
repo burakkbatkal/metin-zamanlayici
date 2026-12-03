@@ -534,6 +534,9 @@ function downloadStatus(version, progress) {
 
 /** Shown in the launcher's "Yenilikler" box when the release has no notes of its own. */
 const CHANGELOG = {
+  '1.5.3': [
+    'Güncelleme sessiz kurulur; yalnızca Windows onay penceresi çıkar, uygulama kendiliğinden açılır'
+  ],
   '1.5.2': [
     'Uygulama artık yönetici olarak açılır; açılışta Windows onay sorar'
   ],

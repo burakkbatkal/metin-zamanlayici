@@ -50,7 +50,7 @@ function createLog(app) {
  *
  * Startup: runStartup() is used by the launcher window. It checks, downloads
  * with progress (the bar is paced so it is visible for at least 2.5 s), shows
- * "Kuruluyor…" and installs (quitAndInstall, visible installer, run after),
+ * "Kuruluyor…" and installs silently (quitAndInstall /S, run after; only UAC may appear),
  * and it never blocks: timeouts and errors just resolve so the timer opens.
  *
  * While running: a check every UPDATE_CHECK_MS. A finished download shows the
@@ -70,6 +70,16 @@ function setupUpdater({ app, getWindow }) {
     warn: (...args) => log('[warn]', ...args),
     error: (...args) => log('[error]', ...args)
   };
+  // Pin NSIS /D= to the running install folder so a silent, already-elevated
+  // update does not fall through to Program Files. /D must stay last (no web installer).
+  if (process.platform === 'win32' && app.isPackaged) {
+    try {
+      autoUpdater.installDirectory = path.dirname(app.getPath('exe'));
+      log('kurulum klasörü', autoUpdater.installDirectory);
+    } catch (error) {
+      log('kurulum klasörü alınamadı', error);
+    }
+  }
 
   let ready = false;
   let readyVersion = null;
@@ -85,10 +95,10 @@ function setupUpdater({ app, getWindow }) {
   function installNow() {
     if (!ready) return;
     ready = false;
-    // Not silent: the installer shows its own progress window while this app is closed,
-    // so there is always something on screen until the new version starts (run after).
-    log('quitAndInstall (visible installer, run after)');
-    autoUpdater.quitAndInstall(false, true);
+    // Silent /S: no NSIS wizard. --force-run relaunches the app. UAC may still appear.
+    // The website's first-time installer is unchanged (oneClick: false).
+    log('quitAndInstall (silent, run after)');
+    autoUpdater.quitAndInstall(true, true);
   }
 
   function announce() {
