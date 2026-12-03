@@ -135,7 +135,7 @@ test('release workflow publishes latest.yml with the Actions token', () => {
   assert.match(workflow, /latest\.yml/);
   assert.match(workflow, /--publish always/);
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '1.5.1');
+  assert.equal(pkg.version, '1.5.2');
   assert.equal(pkg.build.publish.provider, 'github');
   assert.equal(pkg.build.publish.owner, 'burakkbatkal');
   assert.equal(pkg.build.publish.repo, 'metin-zamanlayici');
@@ -842,4 +842,34 @@ test('1.5.1 release notes exist and the launcher has the same lines', () => {
   assert.ok(local.length >= 2);
   assert.ok(local.some(line => /panel/i.test(line) && /HardMt2 öndeyken/.test(line)));
   assert.ok(local.some(line => /Deneme odası/.test(line)));
+});
+
+// ---- 1.5.2 ----
+test('1.5.2 packaged app requests administrator; install stays per-user and settings stay in userData', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
+  assert.equal(pkg.version, '1.5.2');
+  assert.equal(pkg.build.win.requestedExecutionLevel, 'requireAdministrator');
+  // Existing 1.5.1 installs are per-user; do not switch to Program Files.
+  assert.equal(pkg.build.nsis.perMachine, false);
+  assert.equal(pkg.build.nsis.oneClick, false);
+  assert.equal(pkg.build.nsis.allowElevation, true);
+  assert.equal(pkg.build.nsis.deleteAppDataOnUninstall, false);
+  const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8');
+  const updater = fs.readFileSync(path.join(__dirname, '..', 'src', 'updater.js'), 'utf8');
+  assert.match(main, /app\.getPath\('userData'\)/);
+  assert.match(updater, /app\.getPath\('userData'\)/);
+  assert.match(updater, /quitAndInstall\(false,\s*true\)/);
+  assert.match(updater, /autoInstallOnAppQuit\s*=\s*true/);
+  // No Windows startup entry (Run key would not start an admin app without UAC).
+  assert.doesNotMatch(main, /setLoginItemSettings|openAtLogin|schtasks/i);
+  assert.doesNotMatch(updater, /setLoginItemSettings|openAtLogin|schtasks/i);
+});
+
+test('1.5.2 release notes exist and the launcher has the same lines', () => {
+  const notes = fs.readFileSync(path.join(__dirname, '..', 'release-notes', '1.5.2.md'), 'utf8');
+  assert.match(notes, /yönetici olarak açılır/);
+  assert.match(notes, /Windows onay sorar/);
+  const local = logic.notesForVersion('1.5.2', null);
+  assert.ok(local.length >= 1);
+  assert.ok(local.some(line => /yönetici olarak açılır/.test(line)));
 });
