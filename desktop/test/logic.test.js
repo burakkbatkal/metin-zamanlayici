@@ -123,7 +123,7 @@ test('update notification text is the Turkish restart line', () => {
   assert.match(updater, /runStartup/);
   assert.match(updater, /autoInstallOnAppQuit\s*=\s*true/);
   assert.match(updater, /UPDATE_NOTIFICATION/);
-  assert.match(updater, /quitAndInstall\(false,\s*true\)/);
+  assert.match(updater, /quitAndInstall\(true,\s*true\)/);
 });
 
 test('release workflow publishes latest.yml with the Actions token', () => {
@@ -135,7 +135,7 @@ test('release workflow publishes latest.yml with the Actions token', () => {
   assert.match(workflow, /latest\.yml/);
   assert.match(workflow, /--publish always/);
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '1.5.2');
+  assert.equal(pkg.version, '1.5.3');
   assert.equal(pkg.build.publish.provider, 'github');
   assert.equal(pkg.build.publish.owner, 'burakkbatkal');
   assert.equal(pkg.build.publish.repo, 'metin-zamanlayici');
@@ -847,7 +847,6 @@ test('1.5.1 release notes exist and the launcher has the same lines', () => {
 // ---- 1.5.2 ----
 test('1.5.2 packaged app requests administrator; install stays per-user and settings stay in userData', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '1.5.2');
   assert.equal(pkg.build.win.requestedExecutionLevel, 'requireAdministrator');
   // Existing 1.5.1 installs are per-user; do not switch to Program Files.
   assert.equal(pkg.build.nsis.perMachine, false);
@@ -858,7 +857,6 @@ test('1.5.2 packaged app requests administrator; install stays per-user and sett
   const updater = fs.readFileSync(path.join(__dirname, '..', 'src', 'updater.js'), 'utf8');
   assert.match(main, /app\.getPath\('userData'\)/);
   assert.match(updater, /app\.getPath\('userData'\)/);
-  assert.match(updater, /quitAndInstall\(false,\s*true\)/);
   assert.match(updater, /autoInstallOnAppQuit\s*=\s*true/);
   // No Windows startup entry (Run key would not start an admin app without UAC).
   assert.doesNotMatch(main, /setLoginItemSettings|openAtLogin|schtasks/i);
@@ -872,4 +870,22 @@ test('1.5.2 release notes exist and the launcher has the same lines', () => {
   const local = logic.notesForVersion('1.5.2', null);
   assert.ok(local.length >= 1);
   assert.ok(local.some(line => /yönetici olarak açılır/.test(line)));
+});
+
+// ---- 1.5.3 ----
+test('1.5.3 auto-update installs silently and relaunches; first-time wizard stays', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
+  assert.equal(pkg.version, '1.5.3');
+  // Website first install still shows the directory / options wizard.
+  assert.equal(pkg.build.nsis.oneClick, false);
+  assert.equal(pkg.build.nsis.perMachine, false);
+  const updater = fs.readFileSync(path.join(__dirname, '..', 'src', 'updater.js'), 'utf8');
+  assert.match(updater, /quitAndInstall\(true,\s*true\)/);
+  assert.doesNotMatch(updater, /quitAndInstall\(false/);
+  assert.match(updater, /installDirectory/);
+  assert.match(updater, /app\.getPath\('exe'\)/);
+  const notes = fs.readFileSync(path.join(__dirname, '..', 'release-notes', '1.5.3.md'), 'utf8');
+  assert.match(notes, /sessiz/);
+  const local = logic.notesForVersion('1.5.3', null);
+  assert.ok(local.some(line => /sessiz/.test(line)));
 });
