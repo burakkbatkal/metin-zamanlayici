@@ -1,11 +1,11 @@
-# Her 15 dakikada HardMt2 herkese açık oyuncu sıralamasını okur
+# Her 5 dakikada HardMt2 herkese açık oyuncu sıralamasını okur
 # ve yalnızca Firebase rooms/_exp_genel/readings altına yazar.
-# Cron UTC'dir (*/15 = :00,:15,:30,:45 UTC).
+# Cron UTC'dir (3-58/5 = :03,:08,:13 ... her 5 dk).
 name: EXP takip
 
 on:
   schedule:
-    - cron: "*/5 * * * *"
+    - cron: "3-58/5 * * * *"
   workflow_dispatch:
 
 permissions:
