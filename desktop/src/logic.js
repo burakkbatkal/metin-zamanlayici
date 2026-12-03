@@ -534,6 +534,9 @@ function downloadStatus(version, progress) {
 
 /** Shown in the launcher's "Yenilikler" box when the release has no notes of its own. */
 const CHANGELOG = {
+  '1.5.2': [
+    'Uygulama artık yönetici olarak açılır; açılışta Windows onay sorar'
+  ],
   '1.5.1': [
     'Çıktı kısayolu: 6, 7, 8, 9 tuşları, sıra paneli açıkken ve HardMt2 öndeyken, CH1–CH4 için "Şimdi çıktı" işaretler',
     'Deneme odası: tepsi ve Dosya menüsünden test odası (gerçek odaya yazılmaz)',
