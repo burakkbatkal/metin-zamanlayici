@@ -87,17 +87,23 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--gold2);outline-
 .exp-sum{font-family:inherit;font-size:.8rem;font-weight:600;letter-spacing:0;color:var(--mut);margin-left:6px}
 .exp-sum b{color:#7ee2a0}
 .exp-list{padding:6px 12px 8px}
-.exp-row{display:grid;grid-template-columns:minmax(70px,1fr) auto auto 74px;align-items:center;gap:10px;padding:5px 2px;border-bottom:1px solid rgba(74,61,42,.6);font-size:.9rem;font-variant-numeric:tabular-nums}
+.exp-row{display:grid;grid-template-columns:minmax(88px,1fr) auto auto;align-items:center;gap:8px 18px;padding:7px 2px;border-bottom:1px solid rgba(74,61,42,.6);font-size:.9rem;font-variant-numeric:tabular-nums}
 .exp-row:last-child{border-bottom:0}
 .exp-nm{font-weight:700;color:var(--tx)}
 .exp-nm small{display:block;font-weight:600;font-size:.74rem;color:var(--mut)}
-.exp-gain{font-weight:800;color:#7ee2a0;text-align:right}
-.exp-gain small{display:block;font-weight:600;font-size:.7rem;color:var(--mut)}
-.exp-at{font-size:.74rem;color:var(--mut);text-align:right}
+.exp-now{text-align:right;min-width:13rem}
+.exp-val{display:block;font-weight:800;color:var(--gold2)}
+.exp-hour{display:block;font-weight:800;color:#7ee2a0}
+.exp-hour.zero{color:var(--mut);font-weight:700}
+.exp-hour small{font-weight:600;font-size:.72rem;color:var(--mut);margin-left:.35em}
+.exp-times{display:block;font-size:.7rem;color:var(--mut)}
+.exp-side{display:flex;flex-direction:column;align-items:flex-end;gap:2px;min-width:74px}
+.exp-today{font-size:.7rem;color:var(--mut);white-space:nowrap}
 .exp-spark{display:flex;align-items:flex-end;gap:2px;height:22px}
 .exp-spark i{display:block;width:8px;min-height:2px;border-radius:2px 2px 0 0;background:rgba(126,226,160,.45)}
 .exp-spark i.td{background:#7ee2a0;box-shadow:0 0 6px rgba(126,226,160,.7)}
 .exp-empty{padding:6px 2px;font-size:.85rem;color:var(--mut)}
+@media (max-width:520px){.exp-row{grid-template-columns:1fr auto}.exp-side{flex-direction:row;align-items:center;gap:8px}}
 #toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:linear-gradient(180deg,#3a2f20,#251e15);border:1px solid var(--gold);color:var(--gold2);padding:10px 16px;border-radius:8px;font-weight:600;display:none;max-width:90vw;box-shadow:0 8px 24px rgba(0,0,0,.6)}
 .hdr{display:flex;align-items:center;justify-content:center;gap:10px 14px;flex-wrap:wrap;margin:0 0 6px}
 .hdr h1{margin:0}
@@ -140,7 +146,7 @@ html.mz-app .dl-app{display:none}
 <body>
 <main>
   <div class="hdr">
-    <h1>Metin Zamanlayıcı <small style="font-size:.8rem;color:var(--mut)">v8.0 · Ortak veri</small></h1>
+    <h1>Metin Zamanlayıcı <small style="font-size:.8rem;color:var(--mut)">v8.1 · Ortak veri</small></h1>
     <div class="pres">
       <button type="button" id="maintBtn" class="maint-btn">🔧 Bakım</button>
       <button type="button" id="presBtn" class="pres-btn" aria-pressed="false">Oyunda değilim</button>
@@ -375,6 +381,17 @@ function fmtExp(n) {
   if (a >= 1e3) return Math.round(n / 1e3) + ' K';
   return String(Math.round(n));
 }
+function fmtExpFull(n) {
+  const sign = n < 0 ? '-' : '';
+  return sign + String(Math.abs(Math.round(n))).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+}
+function expHourSpan(prev, last) {
+  const min = Math.max(1, Math.round((last.t - prev.t) / 60000));
+  if (min >= 45 && min <= 75) return 'son 1 saatte';
+  if (min < 45) return 'son ' + min + " dk'da";
+  const m = min % 60;
+  return (m <= 10 || m >= 50) ? ('son ' + Math.round(min / 60) + ' saatte') : ('son ' + Math.floor(min / 60) + ' sa ' + m + " dk'da");
+}
 // Seviye atlayınca exp sıfırlanır: o adımda yeni exp sayılır (atlanan seviyenin kalanı bilinmez).
 function expGain(list) {
   let gain = 0, up = 0;
@@ -395,7 +412,9 @@ function expStats(readings, now) {
     const spark = [];
     for (let d = today - EXP_DAYS + 1; d <= today; d++) spark.push(days[d] ? expGain(days[d]).gain : 0);
     const t = expGain(days[today] || []);
-    return { name, last: list[list.length - 1], gain: t.gain, up: t.up, hasToday: !!days[today], spark };
+    const last = list[list.length - 1], prev = list.length > 1 ? list[list.length - 2] : null;
+    const hour = prev ? expGain([prev, last]) : { gain: 0, up: 0 };
+    return { name, last, prev, hourGain: hour.gain, hourUp: hour.up, gain: t.gain, up: t.up, hasToday: !!days[today], spark };
   });
 }
 function renderExp() {
@@ -403,15 +422,32 @@ function renderExp() {
   if (!box || !sum) return;
   const stats = expStats(expReadings, Date.now());
   if (!stats.length) { box.innerHTML = '<div class="exp-empty">Henüz okuma yok.</div>'; sum.textContent = 'veri bekleniyor'; return; }
-  sum.innerHTML = 'bugün ' + stats.map(s => esc(s.name) + ' <b>+' + fmtExp(s.gain) + '</b>').join(' &middot; ');
+  const hourish = stats.length && stats.every(s => {
+    if (!s.prev) return false;
+    const min = Math.round((s.last.t - s.prev.t) / 60000);
+    return min >= 45 && min <= 75;
+  });
+  sum.innerHTML = stats.map(s => {
+    if (!s.prev) return esc(s.name) + ' <b>—</b>';
+    return esc(s.name) + ' <b>+' + fmtExpFull(s.hourGain) + '</b>';
+  }).join(' &middot; ') + (hourish ? ' son 1 saatte' : '');
   box.innerHTML = stats.map(s => {
     const max = Math.max(1, ...s.spark);
     const bars = s.spark.map((g, i) => '<i' + (i === s.spark.length - 1 ? ' class="td"' : '') + ' style="height:' + Math.max(2, Math.round(g / max * 22)) + 'px" title="' + fmtExp(g) + '"></i>').join('');
+    let hourHtml;
+    if (!s.prev) {
+      hourHtml = '<span class="exp-hour zero">önceki okuma yok</span><span class="exp-times">son ' + expClock(s.last.t) + '</span>';
+    } else {
+      const cls = 'exp-hour' + (s.hourGain ? '' : ' zero');
+      const up = s.hourUp ? ' · ▲' + s.hourUp + ' Lv' : '';
+      hourHtml = '<span class="' + cls + '">+' + fmtExpFull(s.hourGain) + '<small>' + expHourSpan(s.prev, s.last) + up + '</small></span>' +
+        '<span class="exp-times">' + expClock(s.prev.t) + ' → ' + expClock(s.last.t) + '</span>';
+    }
+    const todayBit = s.up ? 'bugün +' + fmtExp(s.gain) + ' · ▲' + s.up + ' Lv' : (s.hasToday ? 'bugün +' + fmtExp(s.gain) : 'bugün okuma yok');
     return '<div class="exp-row">' +
       '<span class="exp-nm">' + esc(s.name) + '<small>Lv ' + s.last.level + ' &middot; #' + s.last.rank + '</small></span>' +
-      '<span class="exp-gain">+' + fmtExp(s.gain) + '<small>' + (s.up ? '▲' + s.up + ' Lv bugün' : (s.hasToday ? 'bugün' : 'bugün okuma yok')) + '</small></span>' +
-      '<span class="exp-spark" title="son 7 gün">' + bars + '</span>' +
-      '<span class="exp-at">son okuma<br>' + expClock(s.last.t) + '</span></div>';
+      '<span class="exp-now"><span class="exp-val">' + fmtExpFull(s.last.exp) + '</span>' + hourHtml + '</span>' +
+      '<span class="exp-side"><span class="exp-spark" title="son 7 gün">' + bars + '</span><span class="exp-today">' + todayBit + '</span></span></div>';
   }).join('');
 }
 function watchExp(db) {
