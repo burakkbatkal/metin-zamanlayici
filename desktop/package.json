@@ -1,6 +1,6 @@
 {
   "name": "metin-zamanlayici",
-  "version": "1.5.1",
+  "version": "1.5.2",
   "private": true,
   "description": "Metin Zamanlayıcı Windows masaüstü uygulaması",
   "author": "Burak",
@@ -55,7 +55,8 @@
           ]
         }
       ],
-      "icon": "assets/icon.ico"
+      "icon": "assets/icon.ico",
+      "requestedExecutionLevel": "requireAdministrator"
     },
     "nsis": {
       "oneClick": false,
