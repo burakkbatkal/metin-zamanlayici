@@ -1,0 +1,14 @@
+{
+  "name": "metin-zamanlayici-exp-takip",
+  "private": true,
+  "version": "1.0.0",
+  "description": "HardMt2 Efes public ranking reader for CI (Tibax & Dose → Firebase _exp_genel)",
+  "type": "commonjs",
+  "scripts": {
+    "read": "node read.js",
+    "push": "node push.js genel"
+  },
+  "dependencies": {
+    "playwright-core": "1.65.2"
+  }
+}
