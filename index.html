@@ -142,7 +142,7 @@ html.mz-app .dl-app{display:none}
 <body>
 <main>
   <div class="hdr">
-    <h1>Metin Zamanlayıcı <small style="font-size:.8rem;color:var(--mut)">v8.3.2 · Ortak veri</small></h1>
+    <h1>Metin Zamanlayıcı <small style="font-size:.8rem;color:var(--mut)">v8.3.3 · Ortak veri</small></h1>
     <div class="pres">
       <button type="button" id="maintBtn" class="maint-btn">🔧 Bakım</button>
       <button type="button" id="presBtn" class="pres-btn" aria-pressed="false">Oyunda değilim</button>
@@ -358,6 +358,10 @@ function fmtMilyon(n) {
   const s = (v >= 10 ? v.toFixed(1) : v.toFixed(2)).replace('.', ',');
   return s + ' milyon';
 }
+function fmtExpFull(n) {
+  const sign = n < 0 ? '-' : '';
+  return sign + String(Math.abs(Math.round(n))).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+}
 function expHM(t) {
   const d = new Date(t + EXP_TZ), p = n => String(n).padStart(2, '0');
   return p(d.getUTCHours()) + ':' + p(d.getUTCMinutes());
@@ -488,10 +492,7 @@ function renderExp() {
   const stats = expStats(expReadings, Date.now());
   if (!stats.length) { box.innerHTML = '<div class="exp-empty">Henüz okuma yok.</div>'; sum.textContent = 'veri bekleniyor'; return; }
   const now = Date.now();
-  sum.innerHTML = stats.map(s => {
-    const g = s.today, txt = !g ? '—' : fmtMilyon(g.gain);
-    return esc(s.name) + ' <b>' + txt + '</b>';
-  }).join(' &middot; ');
+  sum.innerHTML = stats.map(s => esc(s.name) + ' <b>' + fmtExpFull(s.last.exp) + '</b>').join(' &middot; ');
   box.innerHTML = stats.map(s => {
     const last = s.last;
     const lr = 'Lv ' + last.level + (last.rank > 0 ? ' · ' + last.rank + '. sıra' : '');
