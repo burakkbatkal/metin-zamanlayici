@@ -135,7 +135,7 @@ test('release workflow publishes latest.yml with the Actions token', () => {
   assert.match(workflow, /latest\.yml/);
   assert.match(workflow, /--publish always/);
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '1.5.3');
+  assert.equal(pkg.version, '1.5.4');
   assert.equal(pkg.build.publish.provider, 'github');
   assert.equal(pkg.build.publish.owner, 'burakkbatkal');
   assert.equal(pkg.build.publish.repo, 'metin-zamanlayici');
@@ -158,7 +158,7 @@ test('view modes stay addressable and the shell has no global shortcuts', () => 
   assert.equal(logic.isOverlayMode('compact'), true);
   const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8');
   const preload = fs.readFileSync(path.join(__dirname, '..', 'src', 'preload.js'), 'utf8');
-  assert.equal(main.replace(/\/\/ ---- Çıktı kısayolları[\s\S]*?function panelToggleLabel/, '').replace(/globalShortcut\.unregisterAll\(\)/, '').replace(/, globalShortcut,/, ',').includes('globalShortcut'), false); // 1.5.1: only the 6-9 block uses it
+  assert.equal(main.includes('globalShortcut'), false);
   assert.equal(main.includes('CommandOrControl+Alt'), false);
   for (const label of ['Normal', 'Kompakt şerit', 'Çerçevesiz mini', 'Yarı saydam', 'Her zaman üstte', 'Yenile', 'Tıklama geçişi', 'Opaklık']) {
     assert.match(preload, new RegExp(label));
@@ -312,7 +312,7 @@ test('digit keys 0-3 switch views unless typing or modified', () => {
   assert.equal(logic.digitShortcut({ type: 'keyUp', key: '1' }, false), null);
   const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8');
   assert.match(main, /logic\.digitAction\(input, typing\)/);
-  assert.equal(main.replace(/\/\/ ---- Çıktı kısayolları[\s\S]*?function panelToggleLabel/, '').replace(/globalShortcut\.unregisterAll\(\)/, '').replace(/, globalShortcut,/, ',').includes('globalShortcut'), false); // 1.5.1: only the 6-9 block uses it
+  assert.equal(main.includes('globalShortcut'), false);
   const preload = fs.readFileSync(path.join(__dirname, '..', 'src', 'preload.js'), 'utf8');
   assert.match(preload, /focusin/);
   assert.match(preload, /'typing'/);
@@ -377,7 +377,7 @@ test('Sıra paneli is a separate window: no fifth view, key 4 toggles it', () =>
   assert.match(main, /setAlwaysOnTop\(true, 'screen-saver'\)/);
   assert.equal(/state\.mode === 'mini'|'mini'/.test(main), false);
   assert.equal(main.includes('focusable'), false);
-  assert.equal(main.replace(/\/\/ ---- Çıktı kısayolları[\s\S]*?function panelToggleLabel/, '').replace(/globalShortcut\.unregisterAll\(\)/, '').replace(/, globalShortcut,/, ',').includes('globalShortcut'), false); // 1.5.1: only the 6-9 block uses it
+  assert.equal(main.includes('globalShortcut'), false);
   assert.match(main, /Normal görünüm/);
   assert.match(main, /Sıra panelini kapat/);
   assert.match(main, /Sıra panelini aç/);
@@ -627,9 +627,8 @@ test('1.5.0 game is found only by window title (HardMt2) in tasklist output', ()
   const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8');
   assert.match(main, /tasklist\.exe/);
   assert.match(main, /setInterval\(pollGame, logic\.GAME_POLL_MS\)/);
-  // no game memory, packets, injection or key hooks (1.5.1: only plain globalShortcut for 6-9, see below)
-  assert.equal(/ReadProcessMemory|pcap|robotjs|ffi-napi|iohook|uiohook/.test(main), false);
-  assert.equal((main.match(/globalShortcut\.register\(/g) || []).length, 1);
+  // no game memory, packets, injection or global key hooks
+  assert.equal(/ReadProcessMemory|pcap|globalShortcut|robotjs|ffi-napi|iohook|uiohook/.test(main), false);
 });
 
 test('1.5.0 app tells the site about the game through a read-only bridge', () => {
@@ -674,126 +673,6 @@ test('1.5.0 strip keeps the site EXP box visible and compact', () => {
 });
 
 // ---- 1.5.1 ----
-test('1.5.1 keys 6/7/8/9 mean CH1..CH4, nothing else does', () => {
-  assert.deepEqual(logic.ciktiKeys(), ['6', '7', '8', '9']);
-  assert.equal(logic.ciktiChannel('6'), 1);
-  assert.equal(logic.ciktiChannel('7'), 2);
-  assert.equal(logic.ciktiChannel('8'), 3);
-  assert.equal(logic.ciktiChannel('9'), 4);
-  for (const k of ['0', '1', '5', 'a', '', null, undefined, 'constructor', '__proto__']) assert.equal(logic.ciktiChannel(k), 0);
-});
-
-test('1.5.1 second press of the same channel inside 3 s is ignored', () => {
-  const gate = logic.createCiktiGate(3000);
-  assert.equal(gate.press(1, 1000), true);
-  assert.equal(gate.press(1, 2500), false);
-  assert.equal(gate.press(1, 3999), false);
-  assert.equal(gate.press(2, 2000), true); // other channels are independent
-  assert.equal(gate.press(1, 4000), true);
-  assert.equal(gate.press(1, 5000), false);
-  gate.release(1); // a failed mark must not block the retry
-  assert.equal(gate.press(1, 5100), true);
-  assert.equal(gate.press(0, 9e9), false);
-  assert.equal(gate.press(5, 9e9), false);
-  assert.equal(logic.CIKTI_DEBOUNCE_MS, 3000);
-});
-
-test('1.5.1 the page script clicks the channel\'s Şimdi çıktı button, only for 1-4', () => {
-  for (const c of [1, 2, 3, 4]) assert.match(logic.ciktiScript(c), new RegExp('button\\[data-now="' + c + '"\\]'));
-  assert.equal(logic.ciktiScript(0), 'false');
-  assert.equal(logic.ciktiScript('1"]);alert(1);//'), 'false');
-  // The script really runs the way the site does: a delegated click on the data-now button.
-  let clicked = 0;
-  const fake = { querySelector: sel => (sel === 'button[data-now="3"]' ? { click: () => { clicked++; } } : null) };
-  assert.equal(new Function('document', 'return ' + logic.ciktiScript(3))(fake), true);
-  assert.equal(clicked, 1);
-  assert.equal(new Function('document', 'return ' + logic.ciktiScript(2))(fake), false);
-  const site = fs.readFileSync(path.join(__dirname, '..', '..', 'index.html'), 'utf8');
-  assert.match(site, /<button data-now="\$\{c\}">Şimdi çıktı<\/button>/);
-});
-
-test('1.5.1 warning text names the keys that could not be registered', () => {
-  assert.equal(logic.ciktiWarning([]), '');
-  assert.match(logic.ciktiWarning(['8', '6']), /6, 8/);
-  assert.equal(logic.ciktiWarning(['x']), '');
-});
-
-test('1.5.1 shortcuts bind only while the panel is open and HardMt2 is in front; warning only then', () => {
-  assert.ok(logic.CIKTI_FOREGROUND_MS >= 300 && logic.CIKTI_FOREGROUND_MS <= 500);
-  assert.equal(logic.parseForegroundLine('THardMt2'), 'HardMt2');
-  assert.equal(logic.parseForegroundLine('\uFEFFTChrome\r'), 'Chrome');
-  assert.equal(logic.parseForegroundLine('T'), '');
-  assert.equal(logic.parseForegroundLine(''), '');
-  assert.equal(logic.ciktiShouldBind('HardMt2', true), true);
-  assert.equal(logic.ciktiShouldBind('HardMt2 - Tibax', true), true);
-  assert.equal(logic.ciktiShouldBind('HardMt2', false), false);
-  assert.equal(logic.ciktiShouldBind('HardMt2 - Tibax', false), false);
-  assert.equal(logic.ciktiShouldBind('Google Chrome', true), false);
-  assert.equal(logic.ciktiShouldBind('', true), false);
-  assert.equal(logic.ciktiActive(true, true), true);
-  assert.equal(logic.ciktiActive(true, false), false);
-  assert.equal(logic.ciktiActive(false, true), false);
-  assert.equal(logic.ciktiWarningIf(false, true, ['6', '7']), '');
-  assert.equal(logic.ciktiWarningIf(true, false, ['6', '7']), '');
-  assert.equal(logic.ciktiWarningIf(true, true, []), '');
-  assert.match(logic.ciktiWarningIf(true, true, ['7']), /7/);
-  const ps = logic.FOREGROUND_WATCH_PS;
-  assert.match(ps, /GetForegroundWindow/);
-  assert.match(ps, /GetWindowText/);
-  assert.match(ps, new RegExp('Start-Sleep -Milliseconds ' + logic.CIKTI_FOREGROUND_MS));
-  assert.doesNotMatch(ps, /OpenProcess|ReadProcessMemory|GetWindowThreadProcessId|tasklist|MainWindowTitle|GetKeyState|koffi/i);
-  // Fake title + panel state the way main.js does.
-  let bound = false;
-  let warn = '';
-  let panelOpen = true;
-  const failed = ['6'];
-  const apply = (title, panel) => {
-    if (panel !== undefined) panelOpen = panel;
-    const game = logic.isGameTitle(logic.parseForegroundLine(title));
-    bound = logic.ciktiShouldBind(logic.parseForegroundLine(title), panelOpen);
-    warn = logic.ciktiWarningIf(game, panelOpen, failed);
-  };
-  apply('TChrome');
-  assert.equal(bound, false);
-  assert.equal(warn, '');
-  apply('THardMt2');
-  assert.equal(bound, true);
-  assert.match(warn, /6/);
-  apply('THardMt2', false); // panel closed: keys and warning drop immediately
-  assert.equal(bound, false);
-  assert.equal(warn, '');
-  apply('THardMt2', true); // panel reopened while game still in front
-  assert.equal(bound, true);
-  assert.match(warn, /6/);
-  apply('TNotepad');
-  assert.equal(bound, false);
-  assert.equal(warn, '');
-});
-
-test('1.5.1 main registers 6-9 only while the panel is open and the game is in front', () => {
-  const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8');
-  assert.match(main, /globalShortcut\.register\(key/);
-  assert.match(main, /globalShortcut\.unregister\(key\)/);
-  assert.match(main, /globalShortcut\.unregisterAll\(\)/);
-  assert.match(main, /function startForegroundWatch\(\)/);
-  assert.match(main, /function startCikti\(\) \{\s*startForegroundWatch\(\);/);
-  assert.match(main, /function syncCikti\(\)/);
-  assert.match(main, /setPanelOpen[\s\S]*?syncCikti\(\)/);
-  assert.match(main, /if \(!logic\.ciktiActive\(gameForeground, state\.panelOpen\)\) return;/);
-  assert.match(main, /if \(logic\.ciktiActive\(gameForeground, state\.panelOpen\) && ciktiFailed\.length\) registerCikti\(\)/);
-  assert.match(main, /if \(failed\.length && logic\.ciktiActive\(gameForeground, state\.panelOpen\) && !ciktiWarned\)/);
-  assert.match(main, /ciktiWarningIf\(gameForeground, state\.panelOpen, ciktiFailed\)/);
-  assert.match(main, /Panel açıkken 6 7 8 9 = CH1–CH4/);
-  assert.match(main, /powershell\.exe/);
-  assert.match(main, /FOREGROUND_WATCH_PS/);
-  assert.doesNotMatch(main, /scroll ?lock|GetKeyState|koffi|OpenProcess|ReadProcessMemory/i);
-  const panel = fs.readFileSync(path.join(__dirname, '..', 'src', 'panel.html'), 'utf8');
-  assert.match(panel, /onFlash/);
-  assert.match(panel, /id="warn"/);
-  const preload = fs.readFileSync(path.join(__dirname, '..', 'src', 'panel-preload.js'), 'utf8');
-  assert.match(preload, /mz-panel-flash/);
-});
-
 test('1.5.1 deneme odası is test, turns off to genel, and is remembered', () => {
   assert.equal(logic.TEST_ROOM, 'test');
   assert.equal(logic.MAIN_ROOM, 'genel');
@@ -808,10 +687,8 @@ test('1.5.1 deneme odası is test, turns off to genel, and is remembered', () =>
   assert.equal(logic.buildSiteUrl(logic.SITE_URL, logic.roomForToggle(false)), 'https://burakkbatkal.github.io/metin-zamanlayici/?oda=genel');
   assert.equal(logic.normalizeState({ room: 'test' }).room, 'test');
   assert.equal(logic.normalizeState({ room: 'genel' }).room, 'genel');
-  assert.equal(logic.trayTooltip('test', ''), 'Metin Zamanlayıcı – TEST ODASI');
-  assert.match(logic.trayTooltip('test', 'Çıktı kısayolu çalışmıyor: 7 (başka uygulama tutuyor)'), /TEST ODASI/);
-  assert.equal(logic.trayTooltip('genel', ''), 'Metin Zamanlayıcı');
-  assert.doesNotMatch(logic.trayTooltip('genel', 'x'), /TEST ODASI/);
+  assert.equal(logic.trayTooltip('test'), 'Metin Zamanlayıcı – TEST ODASI');
+  assert.equal(logic.trayTooltip('genel'), 'Metin Zamanlayıcı');
   // Switching rooms only changes the ?oda= URL; nothing here writes an interval or touches genel data.
   const logicSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'logic.js'), 'utf8');
   const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8');
@@ -875,7 +752,6 @@ test('1.5.2 release notes exist and the launcher has the same lines', () => {
 // ---- 1.5.3 ----
 test('1.5.3 auto-update installs silently and relaunches; first-time wizard stays', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '1.5.3');
   // Website first install still shows the directory / options wizard.
   assert.equal(pkg.build.nsis.oneClick, false);
   assert.equal(pkg.build.nsis.perMachine, false);
@@ -888,4 +764,25 @@ test('1.5.3 auto-update installs silently and relaunches; first-time wizard stay
   assert.match(notes, /sessiz/);
   const local = logic.notesForVersion('1.5.3', null);
   assert.ok(local.some(line => /sessiz/.test(line)));
+});
+
+// ---- 1.5.4 ----
+test('1.5.4 removes the 6-9 global Şimdi çıktı shortcuts and their hints', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
+  assert.equal(pkg.version, '1.5.4');
+  const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8');
+  const logicSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'logic.js'), 'utf8');
+  const panel = fs.readFileSync(path.join(__dirname, '..', 'src', 'panel.html'), 'utf8');
+  const preload = fs.readFileSync(path.join(__dirname, '..', 'src', 'panel-preload.js'), 'utf8');
+  assert.equal(main.includes('globalShortcut'), false);
+  assert.doesNotMatch(main, /cikti|FOREGROUND_WATCH|Panel açıkken 6 7 8 9/i);
+  assert.doesNotMatch(logicSrc, /ciktiKeys|CIKTI_KEYS|FOREGROUND_WATCH_PS|createCiktiGate/);
+  assert.doesNotMatch(panel, /onFlash|id="warn"|FLASH_MS/);
+  assert.doesNotMatch(preload, /mz-panel-flash|mz-panel-warn|onFlash|onWarn/);
+  // in-window view shortcuts stay
+  assert.match(main, /logic\.digitAction\(input, typing\)/);
+  assert.match(main, /key === 'F5'/);
+  const notes = fs.readFileSync(path.join(__dirname, '..', 'release-notes', '1.5.4.md'), 'utf8');
+  assert.match(notes, /6, 7, 8, 9/);
+  assert.ok(logic.notesForVersion('1.5.4', null).some(line => /6, 7, 8, 9/.test(line)));
 });
