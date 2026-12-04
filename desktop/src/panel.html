@@ -69,15 +69,6 @@
     padding: 2px 4px; border-radius: 3px; color: #d8d3c8; background: rgba(120, 120, 120, 0.55);
     border: 1px solid rgba(190, 190, 190, 0.35); text-shadow: none; font-style: normal;
   }
-  .row.flash { background: color-mix(in srgb, var(--cc) 55%, transparent); animation: flash .5s ease-in-out 3; }
-  @keyframes flash {
-    0%, 100% { box-shadow: 0 0 0 1px var(--cc), 0 0 4px color-mix(in srgb, var(--cc) 40%, transparent); }
-    50% { box-shadow: 0 0 0 2px #fff, 0 0 16px var(--cc); }
-  }
-  #warn {
-    display: none; margin: 3px 0 0; padding: 2px 5px; border-radius: 4px;
-    font-size: 9px; font-weight: 700; line-height: 1.25; color: #ffd0c8; background: rgba(138, 46, 46, 0.6);
-  }
   #testTag {
     display: none; margin: 0 -6px 3px; padding: 3px 4px;
     text-align: center; font-size: 10px; font-weight: 800; letter-spacing: .16em;
@@ -109,13 +100,10 @@
   <div id="testTag">TEST ODASI</div>
   <div class="cols"><span>kanal</span><span>kalan</span><span>çıkış saati</span></div>
   <div id="list"></div>
-  <div id="warn"></div>
 </div>
 <script>
   const $ = id => document.getElementById(id);
   const api = window.mzPanel;
-  const FLASH_MS = 1500;
-  const flashAt = {};
   function render(payload) {
     const list = $('list');
     const rows = Array.isArray(payload && payload.rows) ? payload.rows : [];
@@ -123,11 +111,7 @@
     const nodes = rows.map((row, index) => {
       const el = document.createElement('div');
       const empty = row.secs == null;
-      const since = Date.now() - (flashAt[row.c] || 0);
-      const flashing = flashAt[row.c] && since >= 0 && since < FLASH_MS;
-      el.className = 'row' + (row.state ? ' ' + row.state : '') + (empty ? ' empty' : '') + (flashing ? ' flash' : '');
-      // Rows are rebuilt every second; the delay keeps the blink going instead of restarting it.
-      if (flashing) el.style.animationDelay = '-' + since + 'ms';
+      el.className = 'row' + (row.state ? ' ' + row.state : '') + (empty ? ' empty' : '');
       el.style.setProperty('--cc', 'var(--c' + row.c + ')');
       const tag = document.createElement('b');
       tag.textContent = 'CH' + row.c;
@@ -164,18 +148,6 @@
   let lastPayload = null;
   const draw = payload => { lastPayload = payload || lastPayload; render(lastPayload); };
   api.onRows(draw);
-  api.onFlash(channel => {
-    const c = Number(channel);
-    if (!(c >= 1 && c <= 4)) return;
-    flashAt[c] = Date.now();
-    if (lastPayload) render(lastPayload);
-    setTimeout(() => { if (lastPayload) render(lastPayload); }, FLASH_MS + 50);
-  });
-  api.onWarn(text => {
-    const el = $('warn');
-    el.textContent = text || '';
-    el.style.display = text ? 'block' : 'none';
-  });
   const handle = $('handle');
   handle.addEventListener('mouseenter', () => api.hover(true));
   handle.addEventListener('mouseleave', () => api.hover(false));
