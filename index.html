@@ -143,18 +143,61 @@ html.mz-app .dl-app{display:none}
 @media (max-width:480px){main{padding:14px 10px 30px}.rem{font-size:2.6rem}.next{font-size:1rem;padding:10px 12px}.set label{flex:1 1 45%}.row button{padding:5px 6px}.undo{font-size:.7rem;padding:4px 10px}.hdr{flex-wrap:nowrap;gap:8px}.hdr h1{font-size:1.22rem;letter-spacing:.04em;flex:1;min-width:0;text-align:left}.pres{flex:0 0 auto}.pres-btn,.maint-btn{padding:4px 8px;font-size:.72rem;flex-shrink:0;white-space:nowrap}.hepsi-btn{padding:8px 12px;font-size:.95rem}}
 
 .blk,.kos-blk{display:none}
-html.mz-both .blk{display:block;margin:14px 0 8px;font-family:"Cinzel",serif;font-size:.95rem;letter-spacing:.1em;color:var(--gold);text-align:center;text-transform:uppercase}
-html.mz-both .blk:before,html.mz-both .blk:after{content:"◆";font-size:.6rem;margin:0 10px;opacity:.7}
+/* İki oda (?gorunum=ikisi): yükseklige göre sıkışır, tek oda sekmelerine dokunmaz.
+   iframe (mz-embed) kendi vh'sini kullanmaz; değişkenleri ana sayfa kopyalar. */
+html.mz-both,html.mz-embed{
+  --both-rem:clamp(1.55rem,3.5vh,2.35rem);
+  --both-gap:clamp(4px,.75vh,8px);
+  --both-card-pad:clamp(5px,.8vh,9px);
+  --both-next-pad:clamp(4px,.65vh,8px);
+  --both-next-fs:clamp(.82rem,1.45vh,1rem);
+  --both-blk-fs:clamp(.68rem,1.15vh,.82rem);
+  --both-blk-m:clamp(2px,.45vh,6px);
+  --both-set-m:clamp(4px,.6vh,8px);
+  --both-set-pad:clamp(4px,.6vh,8px);
+  --both-main-pad:clamp(6px,.9vh,14px);
+  --both-input-pad:clamp(3px,.5vh,6px);
+  --both-btn-pad:clamp(3px,.45vh,6px);
+  --both-cal-fs:clamp(.68rem,1.05vh,.78rem);
+}
+html.mz-both main{padding:var(--both-main-pad) 14px clamp(6px,.8vh,14px)}
+html.mz-both .tabs{margin:0 0 var(--both-gap)}
+html.mz-both .tabs a{padding:clamp(3px,.45vh,6px) 14px;font-size:.78rem}
+html.mz-both .hdr{margin:0 0 clamp(2px,.35vh,4px);gap:6px 10px}
+html.mz-both h1{font-size:clamp(1.15rem,2.3vh,1.7rem);margin:0}
+html.mz-both h1 small{font-size:.65rem!important;margin:0;letter-spacing:.12em}
+html.mz-both .orn{margin:clamp(2px,.4vh,6px) auto}
+html.mz-both .help{margin:0 auto clamp(2px,.35vh,6px)}
+html.mz-both .sub{margin:0 0 clamp(1px,.25vh,4px);font-size:.78rem}
+html.mz-both .dl-app{margin:0 auto clamp(2px,.3vh,4px)}
+html.mz-both .next,html.mz-embed .next{padding:var(--both-next-pad) 12px;margin:0 0 var(--both-gap);font-size:var(--both-next-fs);border-radius:8px;gap:6px}
+html.mz-both .ord,html.mz-embed .ord{font-size:.85em}
+html.mz-both .grid,html.mz-embed .grid{gap:var(--both-gap)}
+html.mz-both .card,html.mz-embed .card{padding:var(--both-card-pad);border-radius:8px}
+html.mz-both .rem,html.mz-embed .rem{font-size:var(--both-rem);margin:2px 0 0}
+html.mz-both .at,html.mz-embed .at{font-size:.75rem}
+html.mz-both .bar,html.mz-embed .bar{margin:3px 0 5px}
+html.mz-both input[type=time],html.mz-embed input[type=time]{margin-bottom:4px;padding:var(--both-input-pad) 8px}
+html.mz-both .row button,html.mz-embed .row button{padding:var(--both-btn-pad) 6px;font-size:.72rem}
+html.mz-both .blk{display:block;margin:var(--both-blk-m) 0;font-family:"Cinzel",serif;font-size:var(--both-blk-fs);letter-spacing:.1em;color:var(--gold);text-align:center;text-transform:uppercase}
+html.mz-both .blk:before,html.mz-both .blk:after{content:"◆";font-size:.55em;margin:0 8px;opacity:.7}
 html.mz-both .kos-blk{display:block}
 html.mz-both #kosFrame{display:block}
 html.mz-both #ntf,html.mz-both #dl,html.mz-both #bk,html.mz-both #rs{display:none}
-html.mz-both .set{margin-top:12px}
+html.mz-both .set,html.mz-embed .set{margin-top:var(--both-set-m);padding:var(--both-set-pad) 10px;font-size:.82rem;gap:6px 10px}
+html.mz-both .set input[type=number],html.mz-embed .set input[type=number]{padding:var(--both-input-pad) 6px}
+html.mz-both .exp-box{margin:var(--both-set-m) 0 0}
+html.mz-both .cal,html.mz-embed .cal{margin-top:2px;font-size:var(--both-cal-fs);line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.mz-both .lgd,html.mz-embed .lgd{margin-top:2px}
+html.mz-both .lgd summary,html.mz-embed .lgd summary{font-size:.72rem}
+@media (max-height:900px){html.mz-both .dl-app,html.mz-both .orn{display:none}}
+@media (max-height:800px){html.mz-both #sync,html.mz-both #who,html.mz-both .help{display:none}html.mz-both main{padding-bottom:2px}}
 #kosFrame{display:none;width:100%;border:0;background:transparent;height:640px}
 html.mz-embed,html.mz-embed body{background:transparent;min-height:0}
-html.mz-embed main{padding:0 0 4px;max-width:none}
+html.mz-embed main{padding:0 0 2px;max-width:none}
 html.mz-embed .tabs,html.mz-embed h1,html.mz-embed .orn,html.mz-embed .dl-app,html.mz-embed .help,html.mz-embed #sync,html.mz-embed #who,html.mz-embed #presBtn,html.mz-embed #presCount,html.mz-embed #expBox,html.mz-embed #ntf,html.mz-embed #dl,html.mz-embed #bk,html.mz-embed #rs{display:none!important}
-html.mz-embed .hdr{justify-content:flex-end;margin:0 0 4px}
-html.mz-embed .set{margin-top:12px}
+html.mz-embed .hdr{justify-content:flex-end;margin:0 0 var(--both-blk-m,2px)}
+html.mz-embed .maint-btn{padding:3px 8px;font-size:.72rem}
 html.mz-embed .modal{align-items:flex-start;padding-top:70px}
 html.mz-strip.mz-embed main,html.mz-frameless.mz-embed main{padding:0!important}
 </style>
@@ -845,21 +888,32 @@ if ('speechSynthesis' in window) {
 }
 
 let tt;
-function toast(m, fromFrame) {
+function toast(m) {
   if (EMBED) { try { parent.postMessage({ mzToast: String(m) }, location.origin); } catch (e) {} return; }
   const t = document.getElementById('toast');
-  t.textContent = (fromFrame || ROOM_TAG) ? (fromFrame || ROOM_TAG) + ': ' + m : m;
+  t.textContent = m;
   t.style.display = 'block';
   clearTimeout(tt);
   tt = setTimeout(() => t.style.display = 'none', 5000);
 }
 
+function alertTexts(c, kind, sec) {
+  // ikisi görünümü: 'Genel iki çıkacak' / 'Kızıl Orman Sonu 3: 25 sn sonra'. Tek odada eski metin.
+  if (ROOM_TAG) {
+    const spoken = ROOM_TAG + ' ' + SAY[c] + (kind === 'lead' ? ' çıkacak' : ' çıktı');
+    const toastText = kind === 'lead' ? (ROOM_TAG + ' ' + c + ': ' + sec + ' sn sonra') : (ROOM_TAG + ' ' + c + ': ' + (kind === 'early' ? 'çıkıyor' : 'çıktı'));
+    return { spoken: spoken, toastText: toastText };
+  }
+  if (kind === 'lead') return { spoken: 'Kanal ' + SAY[c] + ' çıkacak', toastText: 'Kanal ' + c + ': ' + sec + ' sn sonra çıkıyor' };
+  if (kind === 'early') return { spoken: 'Kanal ' + SAY[c] + ' çıktı', toastText: 'Kanal ' + c + ': metin çıkıyor!' };
+  return { spoken: 'Kanal ' + SAY[c] + ' çıktı', toastText: 'Kanal ' + c + ': metin çıktı!' };
+}
 function fire(c, spokenText, toastText, fallbackCount) {
-  speak(ROOM_TAG ? ROOM_TAG + ', ' + spokenText.charAt(0).toLowerCase() + spokenText.slice(1) : spokenText, 480 + c * 120, fallbackCount);
+  speak(spokenText, 480 + c * 120, fallbackCount);
   toast(toastText);
   try {
     if ('Notification' in window && Notification.permission === 'granted') {
-      new Notification(ROOM_TAG ? ROOM_TAG + ' – ' + toastText : toastText);
+      new Notification(toastText);
     }
   } catch (e) {}
 }
@@ -1176,7 +1230,10 @@ function renderLog(c) {
   const m = measure(c);
   if (!m) { kk.textContent = L.length ? 'Ölçüm için bir kayıt daha lazım' : ''; return; }
   const diff = m.sec - S.interval * 60;
-  kk.innerHTML = 'Ölçülen döngü: <b>' + Math.floor(m.sec/60) + ' dk ' + (m.sec%60).toFixed(1) + ' sn</b> (' + m.turns + ' tur, tur başı ' + (diff > 0 ? '+' : '') + diff.toFixed(1) + ' sn)';
+  const short = Math.floor(m.sec/60) + 'dk ' + (m.sec%60).toFixed(1) + 'sn';
+  const full = 'Ölçülen döngü: ' + Math.floor(m.sec/60) + ' dk ' + (m.sec%60).toFixed(1) + ' sn (' + m.turns + ' tur, tur başı ' + (diff > 0 ? '+' : '') + diff.toFixed(1) + ' sn)';
+  if (VIEW_BOTH || EMBED) { kk.innerHTML = '<b>' + short + '</b>'; kk.title = full; }
+  else kk.innerHTML = 'Ölçülen döngü: <b>' + Math.floor(m.sec/60) + ' dk ' + (m.sec%60).toFixed(1) + ' sn</b> (' + m.turns + ' tur, tur başı ' + (diff > 0 ? '+' : '') + diff.toFixed(1) + ' sn)';
 }
 
 document.getElementById('dl').addEventListener('click', () => {
@@ -1251,7 +1308,7 @@ function tick() {
     const E = (S.early ?? 3) * 1000;
     if (E === 0 && nxt[c] != null && now >= nxt[c] && out[c] !== nxt[c]) {
       out[c] = nxt[c];
-      fire(c, `Kanal ${SAY[c]} çıktı`, `Kanal ${c}: metin çıktı!`, 3);
+      { const a = alertTexts(c, 'out'); fire(c, a.spoken, a.toastText, 3); }
     }
 
     const n = nextSpawn(b, now);
@@ -1264,7 +1321,7 @@ function tick() {
 
     if (E > 0 && rem <= E && out[c] !== n) {
       out[c] = n;
-      fire(c, `Kanal ${SAY[c]} çıktı`, `Kanal ${c}: metin çıkıyor!`, 3);
+      { const a = alertTexts(c, 'early'); fire(c, a.spoken, a.toastText, 3); }
     }
 
     if (rem <= S.lead * 1000) {
@@ -1272,7 +1329,7 @@ function tick() {
       if (pre[c] !== n) {
         pre[c] = n;
         const sec = Math.max(1, Math.round(rem / 1000));
-        fire(c, `Kanal ${SAY[c]} çıkacak`, `Kanal ${c}: ${sec} sn sonra çıkıyor`, 2);
+        { const a = alertTexts(c, 'lead', sec); fire(c, a.spoken, a.toastText, 2); }
       }
     }
 
@@ -1338,7 +1395,31 @@ if (VIEW_BOTH) {
   frame.hidden = false;
   frame.src = location.pathname + '?oda=' + roomFor(BASE_ROOM, true) + '&gomulu=1';
   const MZ = ['mz-strip', 'mz-compact', 'mz-frameless'];
+  const BOTH_VARS = ['--both-rem','--both-gap','--both-card-pad','--both-next-pad','--both-next-fs','--both-blk-fs','--both-blk-m','--both-set-m','--both-set-pad','--both-main-pad','--both-input-pad','--both-btn-pad','--both-cal-fs'];
+  // iframe kendi vh'sini kullanmasın diye clamp değerlerini ana pencere yüksekliğinden piksel olarak yaz.
+  const applyBothScale = () => {
+    const h = window.innerHeight, cl = (min, v, max) => Math.min(max, Math.max(min, v));
+    const px = {
+      '--both-rem': cl(24.8, 0.035 * h, 37.6),
+      '--both-gap': cl(4, 0.0075 * h, 8),
+      '--both-card-pad': cl(5, 0.008 * h, 9),
+      '--both-next-pad': cl(4, 0.0065 * h, 8),
+      '--both-next-fs': cl(13.12, 0.0145 * h, 16),
+      '--both-blk-fs': cl(10.88, 0.0115 * h, 13.12),
+      '--both-blk-m': cl(2, 0.0045 * h, 6),
+      '--both-set-m': cl(4, 0.006 * h, 8),
+      '--both-set-pad': cl(4, 0.006 * h, 8),
+      '--both-main-pad': cl(6, 0.009 * h, 14),
+      '--both-input-pad': cl(3, 0.005 * h, 6),
+      '--both-btn-pad': cl(3, 0.0045 * h, 6),
+      '--both-cal-fs': cl(10.88, 0.0105 * h, 12.48)
+    };
+    BOTH_VARS.forEach(k => document.documentElement.style.setProperty(k, px[k].toFixed(2) + 'px'));
+  };
+  applyBothScale();
+  window.addEventListener('resize', applyBothScale);
   const sync = () => {
+    applyBothScale();
     let d; try { d = frame.contentDocument; } catch (e) { return; }
     if (!d || !d.documentElement || !d.body) return;
     MZ.forEach(c => d.documentElement.classList.toggle(c, document.documentElement.classList.contains(c)));
@@ -1347,12 +1428,13 @@ if (VIEW_BOTH) {
     if (src && !dst) { dst = d.createElement('style'); dst.id = 'mz-desktop-style'; d.head.appendChild(dst); }
     if (dst) dst.textContent = src ? src.textContent : '';
     const m = d.querySelector('main');
+    BOTH_VARS.forEach(k => { const v = document.documentElement.style.getPropertyValue(k); if (v) d.documentElement.style.setProperty(k, v); });
     if (m) frame.style.height = Math.ceil(m.getBoundingClientRect().height) + 6 + 'px';
   };
   frame.addEventListener('load', () => { sync(); try { new ResizeObserver(sync).observe(frame.contentDocument.querySelector('main')); } catch (e) {} });
   setInterval(sync, 1000);
   window.addEventListener('message', e => {
-    if (e.origin === location.origin && e.source === frame.contentWindow && e.data && typeof e.data.mzToast === 'string') toast(e.data.mzToast, 'Kızıl Orman Sonu');
+    if (e.origin === location.origin && e.source === frame.contentWindow && e.data && typeof e.data.mzToast === 'string') toast(e.data.mzToast);
   });
 }
 if (EMBED) {
