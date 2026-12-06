@@ -214,7 +214,7 @@ if(q.get('gomulu')==='1'&&window.parent!==window)h.add('mz-embed');})();</script
     <a id="tabIkisi" role="tab" href="?gorunum=ikisi">Genel + Kızıl Orman Sonu</a>
   </nav>
   <div class="hdr">
-    <h1>Metin Zamanlayıcı <small style="font-size:.8rem;color:var(--mut)">v8.4.0 · Ortak veri</small></h1>
+    <h1>Metin Zamanlayıcı <small style="font-size:.8rem;color:var(--mut)">v8.4.1 · Ortak veri</small></h1>
     <div class="pres">
       <button type="button" id="maintBtn" class="maint-btn">🔧 Bakım</button>
       <button type="button" id="presBtn" class="pres-btn" aria-pressed="false">Oyunda değilim</button>
@@ -1393,7 +1393,7 @@ if (VIEW_BOTH) {
   const frame = document.getElementById('kosFrame');
   document.getElementById('grid').after(document.querySelector('.set')); // Genel'in ayarları Genel bloğunun altında
   frame.hidden = false;
-  frame.src = location.pathname + '?oda=' + roomFor(BASE_ROOM, true) + '&gomulu=1';
+  frame.src = location.pathname + '?oda=' + roomFor(BASE_ROOM, true) + '&gomulu=1&v=841';
   const MZ = ['mz-strip', 'mz-compact', 'mz-frameless'];
   const BOTH_VARS = ['--both-rem','--both-gap','--both-card-pad','--both-next-pad','--both-next-fs','--both-blk-fs','--both-blk-m','--both-set-m','--both-set-pad','--both-main-pad','--both-input-pad','--both-btn-pad','--both-cal-fs'];
   // iframe kendi vh'sini kullanmasın diye clamp değerlerini ana pencere yüksekliğinden piksel olarak yaz.
