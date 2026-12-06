@@ -135,7 +135,7 @@ test('release workflow publishes latest.yml with the Actions token', () => {
   assert.match(workflow, /latest\.yml/);
   assert.match(workflow, /--publish always/);
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '1.5.4');
+  assert.equal(pkg.version, '1.5.5');
   assert.equal(pkg.build.publish.provider, 'github');
   assert.equal(pkg.build.publish.owner, 'burakkbatkal');
   assert.equal(pkg.build.publish.repo, 'metin-zamanlayici');
@@ -462,8 +462,8 @@ test('panel is click-through except on its handle, and the main window never is 
 
 test('rows sent over IPC have a fixed, cleaned shape', () => {
   const rows = logic.sanitizeRows([
-    { c: 3, secs: 13, rem: '00:13', at: '12:05:56', state: 'urgent' },
-    { c: 2, secs: 85, rem: '01:25', at: '12:07:08', state: 'soon', extra: '<img onerror=x>' },
+    { c: 3, secs: 13, rem: '00:13', at: '12:05:56', state: 'urgent', fill: 97.4 },
+    { c: 2, secs: 85, rem: '01:25', at: '12:07:08', state: 'soon', fill: 82, extra: '<img onerror=x>' },
     { c: 1, secs: 307, rem: '<b>05:07</b>', at: '12:10:50', state: 'weird' },
     { c: 4, secs: null, rem: '--:--', at: '', state: '' },
     { c: 4, secs: 5, rem: '00:05', at: '', state: '' },
@@ -471,34 +471,36 @@ test('rows sent over IPC have a fixed, cleaned shape', () => {
     null
   ]);
   assert.deepEqual(rows, [
-    { c: 3, secs: 13, rem: '00:13', at: '12:05:56', state: 'urgent' },
-    { c: 2, secs: 85, rem: '01:25', at: '12:07:08', state: 'soon' },
-    { c: 1, secs: null, rem: '--:--', at: '', state: '' },
-    { c: 4, secs: null, rem: '--:--', at: '', state: '' }
+    { c: 3, secs: 13, rem: '00:13', at: '12:05:56', state: 'urgent', fill: 97 },
+    { c: 2, secs: 85, rem: '01:25', at: '12:07:08', state: 'soon', fill: 82 },
+    { c: 1, secs: null, rem: '--:--', at: '', state: '', fill: 0 },
+    { c: 4, secs: null, rem: '--:--', at: '', state: '', fill: 0 }
   ]);
-  for (const row of rows) assert.deepEqual(Object.keys(row), ['c', 'secs', 'rem', 'at', 'state']);
+  for (const row of rows) assert.deepEqual(Object.keys(row), ['c', 'secs', 'rem', 'at', 'state', 'fill']);
   assert.deepEqual(logic.sanitizeRows('nope'), []);
   assert.deepEqual(logic.sanitizeRows(undefined), []);
   assert.equal(logic.sanitizeRows(new Array(10).fill({ c: 1, secs: 1, rem: '00:01', at: '', state: '' })).length, 1);
 });
 
-test('rows are read from the site cards in the main window and sorted by next spawn', () => {
+test('rows are read from the site cards in the main window in fixed CH1-CH4 order', () => {
   const preload = fs.readFileSync(path.join(__dirname, '..', 'src', 'preload.js'), 'utf8');
   const block = preload.slice(preload.indexOf('// <mini-rows>'), preload.indexOf('// </mini-rows>'));
   assert.ok(block.includes('function miniRows'));
   const raw = require('vm').runInNewContext(block + '; miniRows');
   const miniRows = input => JSON.parse(JSON.stringify(raw(input)));
   const rows = miniRows([
-    { id: 'c1', rem: '05:07', at: 'Sonraki 12:10:50', cls: 'card' },
-    { id: 'c2', rem: '01:25', at: 'Sonraki 12:07:08', cls: 'card' },
-    { id: 'c3', rem: '00:13', at: 'Sonraki 12:05:56', cls: 'card soon urgent' },
+    { id: 'c3', rem: '00:13', at: 'Sonraki 12:05:56', cls: 'card soon urgent', fill: 97 },
+    { id: 'c1', rem: '05:07', at: 'Sonraki 12:10:50', cls: 'card', fill: 35 },
+    { id: 'c2', rem: '01:25', at: 'Sonraki 12:07:08', cls: 'card', fill: 82 },
     { id: 'c4', rem: '--:--', at: 'Saat girilmedi', cls: 'card' }
   ]);
-  assert.deepEqual(rows.map(row => row.c), [3, 2, 1, 4]);
-  assert.equal(rows[0].state, 'urgent');
-  assert.equal(rows[0].at, '12:05:56');
+  assert.deepEqual(rows.map(row => row.c), [1, 2, 3, 4]);
+  assert.equal(rows[2].state, 'urgent');
+  assert.equal(rows[2].at, '12:05:56');
+  assert.equal(rows[0].fill, 35);
   assert.equal(rows[3].rem, '--:--');
   assert.equal(rows[3].secs, null);
+  assert.equal(rows[3].fill, 0);
   // what the page produces passes the main-process check unchanged
   assert.deepEqual(logic.sanitizeRows(rows), rows);
   assert.deepEqual(miniRows(null), []);
@@ -513,12 +515,14 @@ test('rows are read from the site cards in the main window and sorted by next sp
   assert.match(preload, />Sıra paneli</);
 });
 
-test('the panel page is self-contained: title, column heads, SIRADAKİ badge, × button, no site', () => {
+test('the panel page is self-contained: title, channel cards, × button, no site', () => {
   const dir = path.join(__dirname, '..', 'src');
   const html = fs.readFileSync(path.join(dir, 'panel.html'), 'utf8');
-  for (const text of ['METİN SIRASI', 'kanal', 'kalan', 'çıkış saati', 'SIRADAKİ', 'id="x"', 'Paneli kapat']) {
+  for (const text of ['METİN SIRASI', 'id="cards"', "className = 'bar'", 'id="x"', 'Paneli kapat']) {
     assert.ok(html.includes(text), text);
   }
+  assert.ok(!html.includes('SIRADAKİ'));
+  assert.ok(!html.includes('SON ÇIKAN'));
   assert.ok(!/firebase|https?:\/\//i.test(html));
   assert.match(html, /script-src 'unsafe-inline'/);
   const preload = fs.readFileSync(path.join(dir, 'panel-preload.js'), 'utf8');
@@ -580,15 +584,13 @@ test('release workflow creates the release first so parallel publishers do not r
 
 // ---- 1.5.0 ----
 
-test('1.5.0 panel badges: SIRADAKİ first timed row, SON ÇIKAN last timed row', () => {
+test('1.5.0 panel badges: next is the shortest remaining time, last the longest', () => {
   const rows = [{ secs: 10 }, { secs: 100 }, { secs: 200 }, { secs: null }];
   assert.deepEqual(logic.panelBadges(rows), { next: 0, last: 2 });
+  assert.deepEqual(logic.panelBadges([{ secs: 307 }, { secs: 85 }, { secs: 13 }, { secs: 216 }]), { next: 2, last: 0 });
   assert.deepEqual(logic.panelBadges([{ secs: 5 }]), { next: 0, last: -1 });
   assert.deepEqual(logic.panelBadges([]), { next: -1, last: -1 });
   assert.deepEqual(logic.panelBadges(null), { next: -1, last: -1 });
-  const html = fs.readFileSync(path.join(__dirname, '..', 'src', 'panel.html'), 'utf8');
-  assert.match(html, /SON ÇIKAN/);
-  assert.match(html, /SIRADAKİ/);
 });
 
 test('1.5.0 panel opacity snaps to 30/50/70/85/100 and is remembered', () => {
@@ -768,8 +770,6 @@ test('1.5.3 auto-update installs silently and relaunches; first-time wizard stay
 
 // ---- 1.5.4 ----
 test('1.5.4 removes the 6-9 global Şimdi çıktı shortcuts and their hints', () => {
-  const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '1.5.4');
   const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8');
   const logicSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'logic.js'), 'utf8');
   const panel = fs.readFileSync(path.join(__dirname, '..', 'src', 'panel.html'), 'utf8');
@@ -785,4 +785,29 @@ test('1.5.4 removes the 6-9 global Şimdi çıktı shortcuts and their hints', (
   const notes = fs.readFileSync(path.join(__dirname, '..', 'release-notes', '1.5.4.md'), 'utf8');
   assert.match(notes, /6, 7, 8, 9/);
   assert.ok(logic.notesForVersion('1.5.4', null).some(line => /6, 7, 8, 9/.test(line)));
+});
+
+// ---- 1.5.5 ----
+test('1.5.5 sıra paneli is the site-style card grid at the same overlay size', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
+  assert.equal(pkg.version, '1.5.5');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'src', 'panel.html'), 'utf8');
+  const preload = fs.readFileSync(path.join(__dirname, '..', 'src', 'preload.js'), 'utf8');
+  const logicSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'logic.js'), 'utf8');
+  const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8');
+  assert.match(html, /width: 236px/);
+  assert.match(html, /height: 134px/);
+  assert.match(html, /id="cards"/);
+  assert.match(html, /className = 'bar'/);
+  assert.doesNotMatch(html, /SIRADAKİ|SON ÇIKAN/);
+  assert.match(preload, /rows\.sort\(\(a, b\) => a\.c - b\.c\)/);
+  assert.doesNotMatch(preload, /firebase/i);
+  assert.match(logicSrc, /fill: valid \? fill : 0/);
+  assert.equal(logic.PANEL_WIDTH, 236);
+  // in-window shortcuts stay
+  assert.match(main, /logic\.digitAction\(input, typing\)/);
+  assert.match(main, /key === 'F5'/);
+  const notes = fs.readFileSync(path.join(__dirname, '..', 'release-notes', '1.5.5.md'), 'utf8');
+  assert.match(notes, /sabit CH/);
+  assert.ok(logic.notesForVersion('1.5.5', null).some(line => /sabit CH/.test(line)));
 });
