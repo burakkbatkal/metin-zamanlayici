@@ -33,7 +33,7 @@ h1 small{display:block;font-family:"Alegreya Sans",sans-serif;font-size:.78rem!i
 .ord{font-size:.95rem;color:var(--mut)}
 .ord b{color:var(--mut)!important;font-family:inherit!important;font-weight:600}
 .ord b.f{color:var(--gold2)!important}
-.tabs{display:flex;justify-content:center;gap:6px;margin:0 0 14px}
+.tabs{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:0 0 14px}
 .tabs a{flex:0 1 auto;font-family:"Cinzel",serif;font-size:.85rem;letter-spacing:.06em;color:var(--mut);text-decoration:none;padding:7px 18px;border:1px solid var(--bd);border-radius:8px;background:linear-gradient(180deg,var(--card2),var(--card));white-space:nowrap}
 .tabs a:hover{color:var(--tx)}
 .tabs a[aria-selected="true"]{color:#120f0c;background:linear-gradient(180deg,#f3d48a,#d4a74a);border-color:var(--gold);box-shadow:0 0 12px rgba(212,167,74,.35);font-weight:700}
@@ -141,14 +141,34 @@ html.mz-app .dl-app{display:none}
 .dl-app a:hover{color:var(--gold2);border-bottom-color:var(--gold2)}
 .dl-app .dl-hint{color:var(--mut)}
 @media (max-width:480px){main{padding:14px 10px 30px}.rem{font-size:2.6rem}.next{font-size:1rem;padding:10px 12px}.set label{flex:1 1 45%}.row button{padding:5px 6px}.undo{font-size:.7rem;padding:4px 10px}.hdr{flex-wrap:nowrap;gap:8px}.hdr h1{font-size:1.22rem;letter-spacing:.04em;flex:1;min-width:0;text-align:left}.pres{flex:0 0 auto}.pres-btn,.maint-btn{padding:4px 8px;font-size:.72rem;flex-shrink:0;white-space:nowrap}.hepsi-btn{padding:8px 12px;font-size:.95rem}}
+
+.blk,.kos-blk{display:none}
+html.mz-both .blk{display:block;margin:14px 0 8px;font-family:"Cinzel",serif;font-size:.95rem;letter-spacing:.1em;color:var(--gold);text-align:center;text-transform:uppercase}
+html.mz-both .blk:before,html.mz-both .blk:after{content:"◆";font-size:.6rem;margin:0 10px;opacity:.7}
+html.mz-both .kos-blk{display:block}
+html.mz-both #kosFrame{display:block}
+html.mz-both #ntf,html.mz-both #dl,html.mz-both #bk,html.mz-both #rs{display:none}
+html.mz-both .set{margin-top:12px}
+#kosFrame{display:none;width:100%;border:0;background:transparent;height:640px}
+html.mz-embed,html.mz-embed body{background:transparent;min-height:0}
+html.mz-embed main{padding:0 0 4px;max-width:none}
+html.mz-embed .tabs,html.mz-embed h1,html.mz-embed .orn,html.mz-embed .dl-app,html.mz-embed .help,html.mz-embed #sync,html.mz-embed #who,html.mz-embed #presBtn,html.mz-embed #presCount,html.mz-embed #expBox,html.mz-embed #ntf,html.mz-embed #dl,html.mz-embed #bk,html.mz-embed #rs{display:none!important}
+html.mz-embed .hdr{justify-content:flex-end;margin:0 0 4px}
+html.mz-embed .set{margin-top:12px}
+html.mz-embed .modal{align-items:flex-start;padding-top:70px}
+html.mz-strip.mz-embed main,html.mz-frameless.mz-embed main{padding:0!important}
 </style>
-<script>if(window.mzApp)document.documentElement.classList.add('mz-app');</script>
+<script>if(window.mzApp)document.documentElement.classList.add('mz-app');
+(function(){var q=new URLSearchParams(location.search),h=document.documentElement.classList;
+if(q.get('gorunum')==='ikisi'&&!q.get('gomulu'))h.add('mz-both');
+if(q.get('gomulu')==='1'&&window.parent!==window)h.add('mz-embed');})();</script>
 </head>
 <body>
 <main>
   <nav class="tabs" id="tabs" role="tablist" aria-label="Bölge">
     <a id="tabGenel" role="tab" href="?oda=genel">Genel</a>
     <a id="tabKos" role="tab" href="?oda=kizilorman">Kızıl Orman Sonu</a>
+    <a id="tabIkisi" role="tab" href="?gorunum=ikisi">Genel + Kızıl Orman Sonu</a>
   </nav>
   <div class="hdr">
     <h1>Metin Zamanlayıcı <small style="font-size:.8rem;color:var(--mut)">v8.4.0 · Ortak veri</small></h1>
@@ -163,6 +183,7 @@ html.mz-app .dl-app{display:none}
   <details class="help"><summary>Nasıl kullanılır?</summary><p>Her kanal için metnin çıktığı bir saati gir. Varsayılan döngü 7 dk 45 sn (7.75 dk) olarak ayarlıdır; metin çıkmadan önce ve çıktığında sesli uyarı verir. Sekme açık kalmalı. Sapmayı ölçmek için: saat tuttuysa "Tuttu"ya, farklı çıktıysa çıktığı anda "Şimdi çıktı"ya bas; sapma ve gerçek döngü kartta görünür. Sunucu bakıma girince üstteki Bakım tuşuyla saatleri sıfırla (açılış 08:00); açılınca Hepsi çıktı veya kanallarda Şimdi çıktı'ya bas.</p></details>
   <div class="sub" id="sync">Ortak veri: bağlanıyor…</div>
   <div class="sub" id="who"></div>
+  <h2 class="blk">Genel</h2>
   <div class="next" id="next">Henüz saat girilmedi.</div>
   <div class="hepsi-wrap" id="hepsiWrap">
     <button type="button" class="hepsi-btn" id="hepsiBtn">Hepsi çıktı</button>
@@ -170,6 +191,8 @@ html.mz-app .dl-app{display:none}
     <p class="hepsi-note" id="hepsiNote">Açılış 08:00</p>
   </div>
   <div class="grid" id="grid"></div>
+  <h2 class="blk kos-blk">Kızıl Orman Sonu</h2>
+  <iframe id="kosFrame" class="kos-blk" title="Kızıl Orman Sonu" hidden></iframe>
   <details class="exp-box" id="expBox">
     <summary>📈 EXP <span class="exp-sum" id="expSum">veri bekleniyor</span></summary>
     <div class="exp-list" id="expList"><div class="exp-empty">Henüz okuma yok.</div></div>
@@ -226,8 +249,16 @@ const cleanRoom = v => String(v || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 4
 function isKosRoom(r) { return r === KOS_ROOM || r.endsWith(KOS_SUFFIX); }
 function baseOfRoom(r) { return r === KOS_ROOM ? 'genel' : (r.endsWith(KOS_SUFFIX) ? (r.slice(0, -KOS_SUFFIX.length) || 'genel') : r); }
 function roomFor(base, kos) { return kos ? (base === 'genel' ? KOS_ROOM : base + KOS_SUFFIX) : base; }
-const ROOM = cleanRoom(new URLSearchParams(location.search).get('oda')) || 'genel'; // parametresiz = Genel
+// Genel + Kızıl Orman Sonu (?gorunum=ikisi): sayfanın kendisi Genel odasıdır (varlık, EXP, sayaçlar dahil);
+// Kızıl Orman Sonu kendi odasında ayrı bir sayfa kopyası olarak (iframe, ?gomulu=1) altına gömülür.
+// İki oda bu yüzden hiçbir veri/durum paylaşmaz. ?oda=test ile birlikte test + test-kizilorman açılır.
+const VIEW_BOTH = document.documentElement.classList.contains('mz-both');
+const EMBED = document.documentElement.classList.contains('mz-embed');
+const ROOM_RAW = cleanRoom(new URLSearchParams(location.search).get('oda')) || 'genel'; // parametresiz = Genel
+const ROOM = VIEW_BOTH ? baseOfRoom(ROOM_RAW) : ROOM_RAW;
 const IS_KOS = isKosRoom(ROOM);
+// Bu sayfa iki odalı görünümün parçasıysa uyarılar hangi oda olduğunu söyler.
+const ROOM_TAG = VIEW_BOTH ? 'Genel' : EMBED ? 'Kızıl Orman Sonu' : '';
 // Oda verisi (base/log/interval/lead/Bakım) ROOM'da ayrı. Varlık, ziyaret sayacı, oturumlar ve EXP kullanıcıya bağlıdır: ana odada (BASE_ROOM) kalır.
 const BASE_ROOM = baseOfRoom(ROOM);
 document.documentElement.dataset.room = ROOM;
@@ -249,16 +280,19 @@ const save = () => { saveLocal(); push(); };
 
 // ---- Ortak veri (Firebase) ----
 (function wireTabs() {
-  const g = document.getElementById('tabGenel'), k = document.getElementById('tabKos');
-  if (!g || !k) return;
+  const g = document.getElementById('tabGenel'), k = document.getElementById('tabKos'), b = document.getElementById('tabIkisi');
+  if (!g || !k || !b) return;
   const href = kos => location.pathname + '?oda=' + roomFor(BASE_ROOM, kos);
   g.href = href(false); k.href = href(true);
-  g.setAttribute('aria-selected', IS_KOS ? 'false' : 'true');
-  k.setAttribute('aria-selected', IS_KOS ? 'true' : 'false');
-  [g, k].forEach((a, i) => a.addEventListener('click', e => {
-    if ((i === 1) === IS_KOS) { e.preventDefault(); return; }
-    try { sessionStorage.setItem('metin-tabswitch', '1'); } catch (err) {}
-  }));
+  b.href = location.pathname + '?gorunum=ikisi' + (BASE_ROOM === 'genel' ? '' : '&oda=' + BASE_ROOM);
+  const cur = VIEW_BOTH ? b : IS_KOS ? k : g;
+  [g, k, b].forEach(a => {
+    a.setAttribute('aria-selected', a === cur ? 'true' : 'false');
+    a.addEventListener('click', e => {
+      if (a === cur) { e.preventDefault(); return; }
+      try { sessionStorage.setItem('metin-tabswitch', '1'); } catch (err) {}
+    });
+  });
 })();
 let roomRef = null, R = null; // R: son gelen ortak veri
 
@@ -720,27 +754,31 @@ function startSync() {
     firebase.initializeApp(FB_CONFIG);
     const db = firebase.database();
     roomRef = db.ref('rooms/' + ROOM);
-    watchExp(db);
-    const STAT = db.ref('rooms/_stat_' + BASE_ROOM), TS = firebase.database.ServerValue.TIMESTAMP;
-    const me = STAT.child('online').push();
-    const uid = deviceId();
-    let tabSwitch = false;
-    try { tabSwitch = sessionStorage.getItem('metin-tabswitch') === '1'; sessionStorage.removeItem('metin-tabswitch'); } catch (e) {}
-    if (!tabSwitch) STAT.child('visits').set(firebase.database.ServerValue.increment(1)); // sekme değiştirmek giriş sayılmaz
-    STAT.child('users/' + uid).set(TS);
-    presRef = db.ref('rooms/_presence_' + BASE_ROOM);
-    sessRef = db.ref('rooms/_sessions_' + BASE_ROOM);
-    presRef.on('value', s => { presSnap = s.val(); updatePresCount(presSnap); });
-    setInterval(() => updatePresCount(presSnap), 15000);
-    recoverPresence();
-    STAT.child('online').on('value', x => { whoOn = x.numChildren(); renderWho(); });
-    STAT.child('visits').on('value', x => { whoVis = x.val() || 0; renderWho(); });
-    STAT.child('users').on('value', x => { whoUsr = x.numChildren(); renderWho(); });
-    setTimeout(onAppGame, 1500);
-    db.ref('.info/connected').on('value', s => {
-      if (s.val()) { me.onDisconnect().remove(); me.set(TS); }
-      st.innerHTML = 'Ortak oda: <b>' + ROOM + '</b> &middot; ' + (s.val() ? 'bağlı, herkes aynı veriyi görüyor' : 'bağlantı yok, tekrar deneniyor…');
-    });
+    if (EMBED) {
+      db.ref('.info/connected').on('value', c => { st.textContent = c.val() ? 'bağlı' : 'bağlantı yok, tekrar deneniyor…'; });
+    } else {
+      watchExp(db);
+      const STAT = db.ref('rooms/_stat_' + BASE_ROOM), TS = firebase.database.ServerValue.TIMESTAMP;
+      const me = STAT.child('online').push();
+      const uid = deviceId();
+      let tabSwitch = false;
+      try { tabSwitch = sessionStorage.getItem('metin-tabswitch') === '1'; sessionStorage.removeItem('metin-tabswitch'); } catch (e) {}
+      if (!tabSwitch) STAT.child('visits').set(firebase.database.ServerValue.increment(1)); // sekme değiştirmek giriş sayılmaz
+      STAT.child('users/' + uid).set(TS);
+      presRef = db.ref('rooms/_presence_' + BASE_ROOM);
+      sessRef = db.ref('rooms/_sessions_' + BASE_ROOM);
+      presRef.on('value', s => { presSnap = s.val(); updatePresCount(presSnap); });
+      setInterval(() => updatePresCount(presSnap), 15000);
+      recoverPresence();
+      STAT.child('online').on('value', x => { whoOn = x.numChildren(); renderWho(); });
+      STAT.child('visits').on('value', x => { whoVis = x.val() || 0; renderWho(); });
+      STAT.child('users').on('value', x => { whoUsr = x.numChildren(); renderWho(); });
+      setTimeout(onAppGame, 1500);
+      db.ref('.info/connected').on('value', s => {
+        if (s.val()) { me.onDisconnect().remove(); me.set(TS); }
+        st.innerHTML = 'Ortak oda: <b>' + ROOM + '</b> &middot; ' + (s.val() ? 'bağlı, herkes aynı veriyi görüyor' : 'bağlantı yok, tekrar deneniyor…');
+      });
+    }
     roomRef.on('value', s => applyRemote(s.val()));
   } catch (e) {
     st.textContent = 'Ortak veri kapalı, sadece bu tarayıcıda çalışıyor.';
@@ -807,20 +845,21 @@ if ('speechSynthesis' in window) {
 }
 
 let tt;
-function toast(m) {
+function toast(m, fromFrame) {
+  if (EMBED) { try { parent.postMessage({ mzToast: String(m) }, location.origin); } catch (e) {} return; }
   const t = document.getElementById('toast');
-  t.textContent = m;
+  t.textContent = (fromFrame || ROOM_TAG) ? (fromFrame || ROOM_TAG) + ': ' + m : m;
   t.style.display = 'block';
   clearTimeout(tt);
   tt = setTimeout(() => t.style.display = 'none', 5000);
 }
 
 function fire(c, spokenText, toastText, fallbackCount) {
-  speak(spokenText, 480 + c * 120, fallbackCount);
+  speak(ROOM_TAG ? ROOM_TAG + ', ' + spokenText.charAt(0).toLowerCase() + spokenText.slice(1) : spokenText, 480 + c * 120, fallbackCount);
   toast(toastText);
   try {
     if ('Notification' in window && Notification.permission === 'granted') {
-      new Notification(toastText);
+      new Notification(ROOM_TAG ? ROOM_TAG + ' – ' + toastText : toastText);
     }
   } catch (e) {}
 }
@@ -1247,13 +1286,13 @@ function tick() {
   const nx = document.getElementById('next');
   if (bc === null) {
     nx.textContent = 'Henüz saat girilmedi.';
-    document.title = IS_KOS ? 'Kızıl Orman Sonu' : 'Metin Zamanlayıcı';
+    document.title = VIEW_BOTH ? 'Genel + Kızıl Orman Sonu' : IS_KOS ? 'Kızıl Orman Sonu' : 'Metin Zamanlayıcı';
   } else {
     document.getElementById('c' + bc).classList.add('soon');
     ord.sort((x, y) => x[0] - y[0]);
     const os = ord.map((o, i) => '<b' + (i ? '' : ' class="f"') + '>CH' + o[1] + '</b> ' + mmss(o[0] - now)).join(' &rarr; ');
     nx.innerHTML = '<span>Sıradaki: <b>CH' + bc + '</b> &middot; <b>' + mmss(best - now) + '</b> sonra</span><span class="ord">Sıra: ' + os + '</span>';
-    document.title = (IS_KOS ? 'KOS ' : '') + 'CH' + bc + ' ' + mmss(best - now);
+    document.title = (IS_KOS ? 'Kızıl Orman Sonu ' : VIEW_BOTH ? 'Genel ' : '') + 'CH' + bc + ' ' + mmss(best - now);
   }
 }
 
@@ -1291,6 +1330,34 @@ renderMaintUI();
 startSync();
 setInterval(tick, 250);
 tick();
+
+// ---- Genel + Kızıl Orman Sonu ----
+if (VIEW_BOTH) {
+  const frame = document.getElementById('kosFrame');
+  document.getElementById('grid').after(document.querySelector('.set')); // Genel'in ayarları Genel bloğunun altında
+  frame.hidden = false;
+  frame.src = location.pathname + '?oda=' + roomFor(BASE_ROOM, true) + '&gomulu=1';
+  const MZ = ['mz-strip', 'mz-compact', 'mz-frameless'];
+  const sync = () => {
+    let d; try { d = frame.contentDocument; } catch (e) { return; }
+    if (!d || !d.documentElement || !d.body) return;
+    MZ.forEach(c => d.documentElement.classList.toggle(c, document.documentElement.classList.contains(c)));
+    const src = document.getElementById('mz-desktop-style');
+    let dst = d.getElementById('mz-desktop-style');
+    if (src && !dst) { dst = d.createElement('style'); dst.id = 'mz-desktop-style'; d.head.appendChild(dst); }
+    if (dst) dst.textContent = src ? src.textContent : '';
+    const m = d.querySelector('main');
+    if (m) frame.style.height = Math.ceil(m.getBoundingClientRect().height) + 6 + 'px';
+  };
+  frame.addEventListener('load', () => { sync(); try { new ResizeObserver(sync).observe(frame.contentDocument.querySelector('main')); } catch (e) {} });
+  setInterval(sync, 1000);
+  window.addEventListener('message', e => {
+    if (e.origin === location.origin && e.source === frame.contentWindow && e.data && typeof e.data.mzToast === 'string') toast(e.data.mzToast, 'Kızıl Orman Sonu');
+  });
+}
+if (EMBED) {
+  try { parent.document.addEventListener('pointerdown', ctx, { once: true }); } catch (e) {}
+}
 
 
 </script>
