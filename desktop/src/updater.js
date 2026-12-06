@@ -7,6 +7,7 @@ const { autoUpdater } = require('electron-updater');
 const {
   APP_TITLE,
   UPDATE_NOTIFICATION,
+  updateMenuLabel,
   UPDATE_CHECK_MS,
   LAUNCHER_CHECK_TIMEOUT_MS,
   LAUNCHER_STALL_MS,
@@ -58,7 +59,7 @@ function createLog(app) {
  *
  * Every updater event and error goes to updater.log in userData.
  */
-function setupUpdater({ app, getWindow }) {
+function setupUpdater({ app, getWindow, onStatus }) {
   const log = createLog(app);
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
@@ -85,6 +86,39 @@ function setupUpdater({ app, getWindow }) {
   let readyVersion = null;
   let timer = null;
   let hook = null;
+  let status = { kind: 'idle' };
+  let statusTimer = null;
+  let lastDownloadPercent = -1;
+  let userCheck = false;
+
+  function notifyUi() {
+    if (typeof onStatus === 'function') {
+      try { onStatus(status); } catch { /* menu may not be ready yet */ }
+    }
+  }
+
+  function setStatus(next, holdMs) {
+    status = next && typeof next === 'object' ? next : { kind: 'idle' };
+    if (statusTimer) { clearTimeout(statusTimer); statusTimer = null; }
+    if (holdMs && (status.kind === 'uptodate' || status.kind === 'error')) {
+      statusTimer = setTimeout(() => {
+        if (status.kind === 'uptodate' || status.kind === 'error') {
+          status = { kind: 'idle' };
+          notifyUi();
+        }
+      }, holdMs);
+    }
+    notifyUi();
+  }
+
+  function menuLabel() {
+    return updateMenuLabel(status, app.getVersion());
+  }
+
+  function barLabel() {
+    if (!status || status.kind === 'idle') return '';
+    return menuLabel();
+  }
 
   log('updater hazır', {
     version: app.getVersion(),
@@ -102,14 +136,20 @@ function setupUpdater({ app, getWindow }) {
   }
 
   function announce() {
+    setStatus({ kind: 'ready' });
+    log('duyuru: hazır penceresi');
+    // Windows toast from an elevated app (requireAdministrator) is often swallowed
+    // even when Notification.isSupported() is true, so the dialog is the real notice.
+    // A toast is still tried as an extra, never as a substitute.
     if (Notification.isSupported()) {
-      const note = new Notification({
-        title: APP_TITLE,
-        body: UPDATE_NOTIFICATION
-      });
-      note.on('click', installNow);
-      note.show();
-      return;
+      try {
+        const note = new Notification({ title: APP_TITLE, body: UPDATE_NOTIFICATION });
+        note.on('click', installNow);
+        note.show();
+        log('duyuru: bildirim de denendi');
+      } catch (error) {
+        log('duyuru: bildirim gösterilemedi', error);
+      }
     }
     const parent = getWindow();
     dialog.showMessageBox(parent && !parent.isDestroyed() ? parent : undefined, {
@@ -122,28 +162,43 @@ function setupUpdater({ app, getWindow }) {
       noLink: true
     }).then(result => {
       if (result.response === 0) installNow();
-    }).catch(() => {});
+    }).catch(error => { log('duyuru: pencere açılamadı', error); });
   }
 
   function emit(name, ...args) {
     if (hook && typeof hook[name] === 'function') hook[name](...args);
   }
 
-  autoUpdater.on('checking-for-update', () => { log('olay: checking-for-update'); emit('checking'); });
+  autoUpdater.on('checking-for-update', () => {
+    log('olay: checking-for-update');
+    emit('checking');
+    if (userCheck) setStatus({ kind: 'checking' });
+  });
   autoUpdater.on('update-available', info => {
     log('olay: update-available', info && info.version);
     emit('available', info);
+    lastDownloadPercent = -1;
+    if (!hook) setStatus({ kind: 'downloading', percent: 0 });
   });
   autoUpdater.on('update-not-available', info => {
     log('olay: update-not-available', info && info.version);
     emit('notAvailable', info);
+    if (userCheck) setStatus({ kind: 'uptodate' }, 8000);
+    userCheck = false;
   });
   autoUpdater.on('download-progress', progress => {
     emit('progress', progress);
+    const n = Math.min(100, Math.max(0, Math.floor(Number(progress && progress.percent) || 0)));
+    if (n !== lastDownloadPercent) {
+      lastDownloadPercent = n;
+      if (!ready && !hook) setStatus({ kind: 'downloading', percent: n });
+    }
   });
   autoUpdater.on('error', error => {
     log('olay: error', error);
     emit('error', error);
+    if (!ready && !hook) setStatus({ kind: 'error', message: error && error.message }, 10000);
+    userCheck = false;
   });
   autoUpdater.on('update-downloaded', info => {
     log('olay: update-downloaded', info && info.version);
@@ -153,14 +208,28 @@ function setupUpdater({ app, getWindow }) {
       hook.downloaded(info);
       return;
     }
+    userCheck = false;
     announce();
   });
 
-  function check() {
-    if (!app.isPackaged) return Promise.resolve(null);
-    log('arka plan kontrolü');
+  function check(opts) {
+    const fromUser = !!(opts && opts.fromUser);
+    if (ready) {
+      if (fromUser) announce();
+      return Promise.resolve(null);
+    }
+    if (!app.isPackaged) {
+      log(fromUser ? 'kullanıcı kontrolü (geliştirme, atlandı)' : 'arka plan kontrolü (geliştirme, atlandı)');
+      if (fromUser) setStatus({ kind: 'uptodate' }, 8000);
+      return Promise.resolve(null);
+    }
+    userCheck = fromUser;
+    log(fromUser ? 'kullanıcı kontrolü' : 'arka plan kontrolü');
+    if (fromUser) setStatus({ kind: 'checking' });
     return autoUpdater.checkForUpdates().catch(error => {
       log('kontrol hatası', error);
+      if (fromUser) setStatus({ kind: 'error', message: error && error.message }, 10000);
+      userCheck = false;
       return null;
     });
   }
@@ -295,6 +364,8 @@ function setupUpdater({ app, getWindow }) {
     log,
     isReady: () => ready,
     readyVersion: () => readyVersion,
+    menuLabel,
+    barLabel,
     installNow
   };
 }

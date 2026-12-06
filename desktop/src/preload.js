@@ -64,12 +64,19 @@ function ensureBar() {
     '<button type="button" data-act="panel">Sıra paneli</button>',
     '<button type="button" data-act="top">Her zaman üstte</button>',
     '<button type="button" data-act="reload">Yenile</button>',
+    '<span id="mz-update" class="mz-update" hidden></span>',
     '<label class="mz-opacity" hidden>Opaklık <input type="range" min="30" max="100" step="5" value="75" aria-label="Opaklık"></label>',
     '<button type="button" data-act="click">Tıklama geçişi</button>',
     '<button type="button" class="mz-win" data-act="minimize" hidden aria-label="Küçült">—</button>',
     '<button type="button" class="mz-win mz-close" data-act="close" hidden aria-label="Kapat">×</button>'
   ].join('');
   bar.addEventListener('click', event => {
+    const upd = event.target.closest('#mz-update');
+    if (upd && upd.classList.contains('mz-update-ready')) {
+      event.preventDefault();
+      send('update');
+      return;
+    }
     const modeBtn = event.target.closest('[data-mode]');
     if (modeBtn) {
       event.preventDefault();
@@ -128,6 +135,16 @@ function paintBar(opts) {
   bar.querySelectorAll('.mz-win').forEach(button => {
     button.hidden = framed;
   });
+
+  const upd = bar.querySelector('#mz-update');
+  if (upd) {
+    const text = String(opts.updateLabel || '');
+    upd.textContent = text;
+    upd.hidden = !text;
+    upd.classList.toggle('mz-update-ready', !!(text && opts.updateReady));
+    upd.title = opts.updateReady ? 'Yeniden başlat ve güncelle' : text;
+    upd.setAttribute('role', opts.updateReady ? 'button' : 'status');
+  }
 }
 
 function isStrip() {
@@ -201,8 +218,8 @@ function miniRows(raw) {
 // </mini-rows>
 
 /** Read-only: countdown, next time, bar fill and state classes of the site's own cards. */
-function readCards() {
-  return Array.from(document.querySelectorAll('#grid .card')).map(card => {
+function readCards(root) {
+  return Array.from((root || document).querySelectorAll('#grid .card')).map(card => {
     const rem = card.querySelector('.rem');
     const at = card.querySelector('.at');
     const bar = card.querySelector('.bar i');
@@ -217,7 +234,20 @@ function readCards() {
   });
 }
 
+/** "Genel + Kızıl Orman Sonu" view: the site embeds the second room's page (same origin); read-only too. */
+function kosDocument() {
+  try {
+    const frame = document.getElementById('kosFrame');
+    const doc = frame && !frame.hidden ? frame.contentDocument : null;
+    return doc && doc.getElementById('grid') ? doc : null;
+  } catch (error) {
+    return null;
+  }
+}
+
 let rowsObserver = null;
+let kosObserver = null;
+let kosObserved = null;
 let rowsTimer = null;
 let rowsQueued = false;
 let lastRowsJson = '';
@@ -230,10 +260,21 @@ function sendRows(force) {
   rowsQueued = false;
   if (!chrome || !chrome.panelOpen) return;
   const rows = miniRows(readCards());
-  const json = JSON.stringify(rows);
+  const kos = kosDocument();
+  const payload = kos ? { both: [rows, miniRows(readCards(kos))] } : rows;
+  if (kos) watchKosGrid(kos.getElementById('grid'));
+  const json = JSON.stringify(payload);
   if (!force && json === lastRowsJson) return;
   lastRowsJson = json;
-  ipcRenderer.send('mz-rows', rows);
+  ipcRenderer.send('mz-rows', payload);
+}
+
+function watchKosGrid(grid) {
+  if (!grid || grid === kosObserved || typeof MutationObserver !== 'function') return;
+  if (kosObserver) kosObserver.disconnect();
+  kosObserved = grid;
+  kosObserver = new MutationObserver(queueRows);
+  kosObserver.observe(grid, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class'] });
 }
 
 function queueRows() {
@@ -246,6 +287,7 @@ function watchRows() {
   const open = !!(chrome && chrome.panelOpen);
   if (!open) {
     if (rowsObserver) { rowsObserver.disconnect(); rowsObserver = null; }
+    if (kosObserver) { kosObserver.disconnect(); kosObserver = null; kosObserved = null; }
     if (rowsTimer) { clearInterval(rowsTimer); rowsTimer = null; }
     lastRowsJson = '';
     return;
@@ -294,8 +336,10 @@ function apply(opts) {
 
 function reportRoom() {
   if (location.hostname !== 'burakkbatkal.github.io') return;
-  const room = new URLSearchParams(location.search).get('oda') || 'genel';
-  ipcRenderer.send('mz-room', room);
+  const params = new URLSearchParams(location.search);
+  const room = params.get('oda') || 'genel';
+  // Two-room view: reported as the pseudo room 'ikisi' ('test-ikisi' with ?oda=test).
+  ipcRenderer.send('mz-room', params.get('gorunum') === 'ikisi' ? (room === 'test' ? 'test-ikisi' : 'ikisi') : room);
 }
 
 function wireOffline() {

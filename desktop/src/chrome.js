@@ -247,6 +247,21 @@ const BAR_CSS = `
   overflow-y: hidden;
 }
 html.mz-bar-open #mz-bar { display: flex; }
+#mz-bar .mz-update {
+  margin-left: auto;
+  padding: 2px 8px;
+  font: 700 12px/1.2 "Segoe UI", "Alegreya Sans", sans-serif;
+  color: #fff6d8;
+  letter-spacing: .02em;
+  white-space: nowrap;
+}
+#mz-bar .mz-update[hidden] { display: none; }
+#mz-bar .mz-update-ready {
+  color: #120f0c;
+  background: #f3d48a;
+  border-radius: 4px;
+  cursor: pointer;
+}
 #mz-bar button, #mz-tab button {
   appearance: none;
   flex: 0 0 auto;

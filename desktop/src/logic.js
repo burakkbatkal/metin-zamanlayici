@@ -6,6 +6,27 @@ const crypto = require('crypto');
 const SITE_URL = 'https://burakkbatkal.github.io/metin-zamanlayici/';
 const APP_TITLE = 'Metin Zamanlayıcı';
 const UPDATE_NOTIFICATION = 'Yeni sürüm hazır, yeniden başlat';
+
+/**
+ * Label of the existing "Güncellemeyi denetle" item (Yardım and tray) as a check runs.
+ * Idle (or unknown) keeps the original wording.
+ */
+function updateMenuLabel(status, version) {
+  const kind = status && status.kind;
+  const ver = String(version == null ? '' : version);
+  if (kind === 'checking') return 'Kontrol ediliyor…';
+  if (kind === 'uptodate') return 'Güncelsin' + (ver ? ' (' + ver + ')' : '');
+  if (kind === 'downloading') {
+    const n = Math.min(100, Math.max(0, Math.floor(Number(status.percent) || 0)));
+    return 'İndiriliyor %' + n;
+  }
+  if (kind === 'ready') return 'Hazır – Yeniden başlat';
+  if (kind === 'error') {
+    const msg = String(status.message || 'bilinmiyor').replace(/\s+/g, ' ').trim().slice(0, 40);
+    return 'Hata: ' + msg;
+  }
+  return 'Güncellemeyi denetle';
+}
 const OFFLINE_MESSAGE = 'Bağlantı yok, tekrar dene';
 const POLL_MS = 60 * 1000;
 const UPDATE_CHECK_MS = 30 * 60 * 1000;
@@ -33,13 +54,44 @@ function sanitizeRoom(value) {
   return String(value == null ? '' : value).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40);
 }
 
-function isTestRoom(room) {
-  return sanitizeRoom(room) === TEST_ROOM;
+/**
+ * "Genel + Kızıl Orman Sonu" is a view of two rooms at once (site ?gorunum=ikisi), kept in the
+ * app as the pseudo room 'ikisi' ('test-ikisi' = test + test-kizilorman). It is never sent as ?oda=.
+ */
+const BOTH_ROOM = 'ikisi';
+const TEST_BOTH_ROOM = 'test-ikisi';
+const KOS_ROOM = 'kizilorman';
+const KOS_SUFFIX = '-kizilorman';
+const KOS_LABEL = 'Kızıl Orman Sonu';
+const GENEL_LABEL = 'Genel';
+
+function isBothRoom(room) {
+  const r = sanitizeRoom(room);
+  return r === BOTH_ROOM || r === TEST_BOTH_ROOM;
 }
 
-/** Menu toggle on -> test, off -> genel. */
-function roomForToggle(testOn) {
+function isTestRoom(room) {
+  const r = sanitizeRoom(room);
+  return r === TEST_ROOM || r === TEST_BOTH_ROOM;
+}
+
+function isKosRoom(room) {
+  const r = sanitizeRoom(room);
+  return r === KOS_ROOM || r.endsWith(KOS_SUFFIX);
+}
+
+/** Menu toggle on -> test, off -> genel. Inside the two-room view the toggle stays in that view. */
+function roomForToggle(testOn, current) {
+  if (isBothRoom(current)) return testOn ? TEST_BOTH_ROOM : BOTH_ROOM;
   return testOn ? TEST_ROOM : MAIN_ROOM;
+}
+
+/** Small title of a Sıra paneli ('' = no title: custom rooms keep the plain "Metin Sırası"). */
+function panelTitle(room, slot) {
+  if (isBothRoom(room)) return slot === 1 ? KOS_LABEL : GENEL_LABEL;
+  if (isKosRoom(room)) return KOS_LABEL;
+  const r = sanitizeRoom(room);
+  return !r || r === MAIN_ROOM || r === TEST_ROOM ? GENEL_LABEL : '';
 }
 
 function trayTooltip(room) {
@@ -51,13 +103,22 @@ function trayTooltip(room) {
 function buildSiteUrl(base, room) {
   const url = new URL(base || SITE_URL);
   const clean = sanitizeRoom(room);
+  if (isBothRoom(clean)) {
+    url.searchParams.set('gorunum', 'ikisi');
+    if (isTestRoom(clean)) url.searchParams.set('oda', TEST_ROOM);
+    else url.searchParams.delete('oda');
+    return url.toString();
+  }
   if (clean) url.searchParams.set('oda', clean);
   return url.toString();
 }
 
 function roomFromUrl(url) {
   try {
-    return sanitizeRoom(new URL(url).searchParams.get('oda') || '');
+    const params = new URL(url).searchParams;
+    const oda = sanitizeRoom(params.get('oda') || '');
+    if (params.get('gorunum') === 'ikisi') return oda === TEST_ROOM ? TEST_BOTH_ROOM : BOTH_ROOM;
+    return oda;
   } catch {
     return '';
   }
@@ -256,6 +317,7 @@ function digitShortcut(input, typing) {
 const PANEL_WIDTH = 236;
 const PANEL_DEFAULT_HEIGHT = 140;
 const PANEL_MARGIN = 16;
+const PANEL_GAP = 8; // between the two panels of the two-room view
 
 /**
  * Sıra paneli: small see-through window, separate from the main window.
@@ -263,13 +325,13 @@ const PANEL_MARGIN = 16;
  * position is kept when it is still on a display; width is fixed and the height
  * auto-fits to the four rows.
  */
-function panelBounds(workArea, saved, workAreas, snap) {
+function panelBounds(workArea, saved, workAreas, snap, slot) {
   const height = clamp(Math.round((saved && Number(saved.height)) || PANEL_DEFAULT_HEIGHT), 60, Math.min(220, workArea.height));
   const width = Math.min(PANEL_WIDTH, workArea.width);
   const usable = !!saved && isBoundsOnScreen(saved, workAreas);
   if (usable && !snap) return { x: saved.x, y: saved.y, width, height };
   return {
-    x: Math.round(workArea.x + PANEL_MARGIN),
+    x: Math.round(workArea.x + PANEL_MARGIN + (slot === 1 ? PANEL_WIDTH + PANEL_GAP : 0)),
     y: Math.round(workArea.y + workArea.height - height - PANEL_MARGIN),
     width,
     height
@@ -362,6 +424,18 @@ function sanitizeRows(rows) {
   return out;
 }
 
+/**
+ * What the page sends for the panels: a plain row list (one room) or { both: [genelRows, kosRows] }.
+ * Always returns [rows for panel 1, rows for panel 2]; each list is cleaned like sanitizeRows.
+ */
+function sanitizeRowGroups(payload) {
+  if (Array.isArray(payload)) return [sanitizeRows(payload), []];
+  if (payload && typeof payload === 'object' && Array.isArray(payload.both)) {
+    return [sanitizeRows(payload.both[0]), sanitizeRows(payload.both[1])];
+  }
+  return [[], []];
+}
+
 /** Where a bundled file lives: next to the app in Resources when packaged, in assets/ in development. */
 function assetFile(resourcesPath, isPackaged, devDir, name) {
   const path = require('path');
@@ -388,7 +462,7 @@ function defaultState() {
     playerName: '',
     barCollapsed: false,
     room: '',
-    bounds: { normal: null, compact: null, frameless: null, transparent: null, panel: null }
+    bounds: { normal: null, compact: null, frameless: null, transparent: null, panel: null, panel2: null }
   };
 }
 
@@ -403,6 +477,7 @@ function normalizeState(raw) {
   // (an install stuck in it recovers on its own); its old position is the panel's position.
   const wasMini = raw.mode === 'mini';
   bounds.panel = finiteBounds(raw.bounds && (raw.bounds.panel || raw.bounds.mini));
+  bounds.panel2 = finiteBounds(raw.bounds && raw.bounds.panel2);
   return {
     mode: MODE_IDS.includes(raw.mode) ? raw.mode : 'normal',
     alwaysOnTop: wasMini ? false : !!raw.alwaysOnTop,
@@ -539,6 +614,10 @@ function downloadStatus(version, progress) {
 
 /** Shown in the launcher's "Yenilikler" box when the release has no notes of its own. */
 const CHANGELOG = {
+  '1.5.7': [
+    'Güncelleme denetimi ve indirme bitişi menüde ve pencerede görünür; hazır olunca yeniden başlat penceresi açılır',
+    'Yeni "Genel + Kızıl Orman Sonu" görünümü: iki odanın süreleri alt alta; Sıra paneli iki ayrı pencere olarak açılır'
+  ],
   '1.5.6': [
     'Sıra panelinde çıkış saati büyütüldü ve kontrastı artırıldı; geri sayım biraz küçültüldü'
   ],
@@ -631,6 +710,7 @@ module.exports = {
   SITE_URL,
   APP_TITLE,
   UPDATE_NOTIFICATION,
+  updateMenuLabel,
   OFFLINE_MESSAGE,
   POLL_MS,
   UPDATE_CHECK_MS,
@@ -642,6 +722,14 @@ module.exports = {
   TEST_ROOM,
   TEST_ROOM_LABEL,
   isTestRoom,
+  isBothRoom,
+  isKosRoom,
+  panelTitle,
+  sanitizeRowGroups,
+  BOTH_ROOM,
+  TEST_BOTH_ROOM,
+  KOS_LABEL,
+  GENEL_LABEL,
   roomForToggle,
   trayTooltip,
   sanitizeRoom,

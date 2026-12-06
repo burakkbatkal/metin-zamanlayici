@@ -24,7 +24,16 @@ const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
 } else {
-  const updater = setupUpdater({ app, getWindow: () => mainWindow });
+  const updater = setupUpdater({
+    app,
+    getWindow: () => mainWindow,
+    onStatus: () => {
+      try {
+        if (typeof updateMenus === 'function') updateMenus();
+        if (typeof sendChrome === 'function') sendChrome();
+      } catch { /* first ticks can arrive before the menus exist */ }
+    }
+  });
   let mainWindow = null;
   let tray = null;
   let state = logic.defaultState();
@@ -37,10 +46,9 @@ if (!gotLock) {
   let saveTimer = null;
   let modeQueue = Promise.resolve();
   let typing = false;
-  let panelWin = null;
-  let panelHover = false;
-  let panelDrag = null;
-  let lastRows = [];
+  // Sıra paneli windows: slot 0 (always) and slot 1 (only in the "Genel + Kızıl Orman Sonu" view).
+  const panels = [0, 1].map(slot => ({ slot, win: null, hover: false, drag: null }));
+  let lastRows = [[], []];
   let inGame = false;
   let gameTimer = null;
   let gameChecking = false;
@@ -113,7 +121,9 @@ if (!gotLock) {
       barCollapsed: !!state.barCollapsed,
       panelOpen: !!state.panelOpen,
       inGame,
-      playerName: playerName()
+      playerName: playerName(),
+      updateLabel: updater.barLabel(),
+      updateReady: updater.isReady()
     };
   }
 
@@ -198,7 +208,7 @@ if (!gotLock) {
     win.on('closed', () => {
       // Closing the main window ends the app, so the panel goes with it
       // (a window swap for a different view is not a close).
-      if (win === mainWindow && !recreating) closePanelWindow();
+      if (win === mainWindow && !recreating) closePanelWindows();
     });
     win.webContents.on('did-start-navigation', () => { typing = false; });
     win.on('blur', () => { typing = false; });
@@ -455,9 +465,16 @@ if (!gotLock) {
 
   // ---- Sıra paneli: a second small window; the main window keeps its view and controls ----
 
-  function applyPanelMouse() {
-    if (!panelWin || panelWin.isDestroyed()) return;
-    panelWin.setIgnoreMouseEvents(logic.panelIgnoreMouse(state, panelHover, !!panelDrag), { forward: true });
+  const panelKey = p => (p.slot === 1 ? 'panel2' : 'panel');
+  const panelAlive = p => !!p.win && !p.win.isDestroyed();
+  const anyPanel = () => panels.some(panelAlive);
+  const panelFor = sender => panels.find(p => panelAlive(p) && p.win.webContents === sender);
+  /** Slots the current room needs: both in the two-room view, otherwise just the first. */
+  const wantedSlots = () => (logic.isBothRoom(state.room) ? [0, 1] : [0]);
+
+  function applyPanelMouse(p) {
+    if (!panelAlive(p)) return;
+    p.win.setIgnoreMouseEvents(logic.panelIgnoreMouse(state, p.hover, !!p.drag), { forward: true });
   }
 
   function panelArea() {
@@ -468,9 +485,9 @@ if (!gotLock) {
     return screen.getPrimaryDisplay().workArea;
   }
 
-  function createPanelWindow() {
-    if (panelWin && !panelWin.isDestroyed()) return;
-    const bounds = logic.panelBounds(panelArea(), state.bounds.panel, workAreas(), false);
+  function createPanelWindow(p) {
+    if (panelAlive(p)) return;
+    const bounds = logic.panelBounds(panelArea(), state.bounds[panelKey(p)], workAreas(), false, p.slot);
     const win = new BrowserWindow({
       ...bounds,
       show: false,
@@ -496,16 +513,16 @@ if (!gotLock) {
         backgroundThrottling: false
       }
     });
-    panelWin = win;
+    p.win = win;
     win.setMenuBarVisibility(false);
     win.setAlwaysOnTop(true, 'screen-saver');
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('will-navigate', event => event.preventDefault());
-    win.on('move', rememberPanelBounds);
+    win.on('move', () => rememberPanelBounds(p));
     win.on('closed', () => {
-      if (panelWin === win) panelWin = null;
-      stopPanelDrag(false);
-      panelHover = false;
+      if (p.win === win) p.win = null;
+      stopPanelDrag(p, false);
+      p.hover = false;
       // Not a state change: a user close goes through setPanelOpen(false) first, and
       // quitting keeps panelOpen so the panel comes back on the next launch.
       updateMenus();
@@ -514,36 +531,51 @@ if (!gotLock) {
     win.once('ready-to-show', () => {
       if (win.isDestroyed()) return;
       win.showInactive();
-      applyPanelMouse();
+      applyPanelMouse(p);
       sendRowsToPanel();
     });
     win.loadFile(path.join(__dirname, 'panel.html')).catch(error => console.error('panel yüklenemedi', error));
   }
 
-  function closePanelWindow() {
-    stopPanelDrag(false);
-    if (panelWin && !panelWin.isDestroyed()) panelWin.destroy();
-    panelWin = null;
+  function closePanelWindow(p) {
+    stopPanelDrag(p, false);
+    if (panelAlive(p)) p.win.destroy();
+    p.win = null;
   }
 
-  function rememberPanelBounds() {
-    if (!panelWin || panelWin.isDestroyed()) return;
-    const box = logic.finiteBounds(panelWin.getBounds());
+  function closePanelWindows() {
+    panels.forEach(closePanelWindow);
+  }
+
+  function rememberPanelBounds(p) {
+    if (!panelAlive(p)) return;
+    const box = logic.finiteBounds(p.win.getBounds());
     if (!box) return;
-    state.bounds.panel = box;
+    state.bounds[panelKey(p)] = box;
     saveStateSoon();
   }
 
   function sendRowsToPanel() {
-    if (!panelWin || panelWin.isDestroyed() || panelWin.webContents.isLoading()) return;
-    panelWin.webContents.send('mz-panel-rows', { rows: lastRows, badges: logic.panelBadges(lastRows) });
-    panelWin.webContents.send('mz-panel-style', { alpha: state.panelOpacity, testRoom: logic.isTestRoom(state.room) });
-    panelWin.setTitle(logic.isTestRoom(state.room) ? logic.TEST_ROOM_LABEL : 'Metin Sırası');
+    const test = logic.isTestRoom(state.room);
+    panels.forEach(p => {
+      if (!panelAlive(p) || p.win.webContents.isLoading()) return;
+      const rows = lastRows[p.slot] || [];
+      const title = logic.panelTitle(state.room, p.slot);
+      p.win.webContents.send('mz-panel-rows', { rows, badges: logic.panelBadges(rows) });
+      p.win.webContents.send('mz-panel-style', { alpha: state.panelOpacity, testRoom: test, title });
+      const base = test ? logic.TEST_ROOM_LABEL : 'Metin Sırası';
+      p.win.setTitle(title && !test ? base + ' – ' + title : base);
+    });
   }
 
+  /** Opens the panels the room needs and closes the rest (only while the Sıra paneli is on). */
   function syncPanel() {
-    if (state.panelOpen) createPanelWindow();
-    else closePanelWindow();
+    const want = state.panelOpen ? wantedSlots() : [];
+    panels.forEach(p => {
+      if (want.includes(p.slot)) createPanelWindow(p);
+      else closePanelWindow(p);
+    });
+    if (!want.includes(1)) lastRows[1] = [];
     sendChrome();
     updateMenus();
   }
@@ -561,7 +593,7 @@ if (!gotLock) {
   function togglePanelClickThrough() {
     state.panelClickThrough = state.panelClickThrough === false;
     saveState();
-    applyPanelMouse();
+    panels.forEach(applyPanelMouse);
     updateMenus();
   }
 
@@ -573,45 +605,47 @@ if (!gotLock) {
   }
 
   function snapPanel() {
-    if (!panelWin || panelWin.isDestroyed()) return;
-    const bounds = logic.panelBounds(panelArea(), state.bounds.panel, workAreas(), true);
-    panelWin.setBounds(bounds);
-    state.bounds.panel = bounds;
+    panels.forEach(p => {
+      if (!panelAlive(p)) return;
+      const bounds = logic.panelBounds(panelArea(), state.bounds[panelKey(p)], workAreas(), true, p.slot);
+      p.win.setBounds(bounds);
+      state.bounds[panelKey(p)] = bounds;
+    });
     saveState();
   }
 
-  function startPanelDrag() {
-    if (!panelWin || panelWin.isDestroyed()) return;
-    stopPanelDrag(false);
+  function startPanelDrag(p) {
+    if (!panelAlive(p)) return;
+    stopPanelDrag(p, false);
     const from = screen.getCursorScreenPoint();
-    const start = panelWin.getBounds();
-    panelDrag = { from, start, startedAt: Date.now(), timer: null };
-    applyPanelMouse();
-    panelDrag.timer = setInterval(() => {
-      if (!panelDrag || !panelWin || panelWin.isDestroyed()) return stopPanelDrag(true);
+    const start = p.win.getBounds();
+    p.drag = { from, start, startedAt: Date.now(), timer: null };
+    applyPanelMouse(p);
+    p.drag.timer = setInterval(() => {
+      if (!p.drag || !panelAlive(p)) return stopPanelDrag(p, true);
       // Failsafe if the mouse-up never reaches the page.
-      if (Date.now() - panelDrag.startedAt > 15000) return stopPanelDrag(true);
+      if (Date.now() - p.drag.startedAt > 15000) return stopPanelDrag(p, true);
       const to = screen.getCursorScreenPoint();
       const area = screen.getDisplayNearestPoint(to).workArea;
-      panelWin.setBounds(logic.clampIntoArea(logic.dragBounds(panelDrag.start, panelDrag.from, to), area));
+      p.win.setBounds(logic.clampIntoArea(logic.dragBounds(p.drag.start, p.drag.from, to), area));
     }, 16);
   }
 
-  function stopPanelDrag(save) {
-    if (!panelDrag) return;
-    clearInterval(panelDrag.timer);
-    panelDrag = null;
-    if (save !== false) rememberPanelBounds();
-    applyPanelMouse();
+  function stopPanelDrag(p, save) {
+    if (!p.drag) return;
+    clearInterval(p.drag.timer);
+    p.drag = null;
+    if (save !== false) rememberPanelBounds(p);
+    applyPanelMouse(p);
   }
 
-  function fitPanel(contentHeight) {
-    if (!panelWin || panelWin.isDestroyed() || panelDrag) return;
-    const bounds = panelWin.getBounds();
+  function fitPanel(p, contentHeight) {
+    if (!panelAlive(p) || p.drag) return;
+    const bounds = p.win.getBounds();
     const next = logic.fitBounds(bounds, contentHeight, 0, screen.getDisplayNearestPoint({ x: bounds.x + 20, y: bounds.y + 20 }).workArea);
     if (!next || Math.abs(bounds.height - next.height) < 2) return;
-    panelWin.setBounds(next);
-    state.bounds.panel = next;
+    p.win.setBounds(next);
+    state.bounds[panelKey(p)] = next;
     saveStateSoon();
   }
 
@@ -698,6 +732,7 @@ if (!gotLock) {
 
   function applyRoomChrome() {
     applyTrayTooltip();
+    if (state.panelOpen) syncPanel(); // one panel, or two in the "Genel + Kızıl Orman Sonu" view
     sendRowsToPanel();
     updateMenus();
   }
@@ -717,7 +752,17 @@ if (!gotLock) {
   }
 
   function setTestRoom(on) {
-    return setRoom(logic.roomForToggle(on));
+    return setRoom(logic.roomForToggle(on, state.room));
+  }
+
+  /** Dosya / tray: the two-room view (Genel + Kızıl Orman Sonu). A menu entry, not a new button. */
+  function bothRoomMenuItem() {
+    return {
+      label: 'Genel + ' + logic.KOS_LABEL,
+      type: 'checkbox',
+      checked: logic.isBothRoom(state.room),
+      click: item => { setRoom(item.checked ? logic.BOTH_ROOM : logic.MAIN_ROOM); }
+    };
   }
 
   function testRoomMenuItem() {
@@ -735,7 +780,7 @@ if (!gotLock) {
       title: 'Oda değiştir',
       label: 'Oda kodu',
       value: state.room || logic.MAIN_ROOM,
-      hint: 'Boş bırakırsan genel oda açılır'
+      hint: 'Boş bırakırsan genel oda açılır; ikisi için: ikisi'
     });
     if (entered == null) return;
     await setRoom(logic.sanitizeRoom(entered) || logic.MAIN_ROOM);
@@ -840,7 +885,7 @@ if (!gotLock) {
           click: () => setPanelOpacity(value)
         }))
       },
-      { label: 'Sıra panelini sol alta al', enabled: !!panelWin, click: () => snapPanel() }
+      { label: 'Sıra panelini sol alta al', enabled: anyPanel(), click: () => snapPanel() }
     ];
   }
 
@@ -852,6 +897,7 @@ if (!gotLock) {
         submenu: [
           { label: 'Yeniden yükle\tF5', click: () => reloadFromUser() },
           { label: 'Oda değiştir…', click: () => changeRoom() },
+          bothRoomMenuItem(),
           testRoomMenuItem(),
           { label: 'Oyuncu adı…', click: () => changePlayerName() },
           { type: 'separator' },
@@ -891,8 +937,11 @@ if (!gotLock) {
         label: 'Yardım',
         submenu: [
           {
-            label: 'Güncellemeyi denetle',
-            click: () => updater.check()
+            label: updater.menuLabel(),
+            click: () => {
+              if (updater.isReady()) updater.installNow();
+              else updater.check({ fromUser: true });
+            }
           },
           {
             label: 'Hakkında',
@@ -949,9 +998,16 @@ if (!gotLock) {
       { type: 'separator' },
       { label: 'Yeniden yükle', click: () => reloadFromUser() },
       { label: 'Oda değiştir…', click: () => changeRoom() },
+      bothRoomMenuItem(),
       testRoomMenuItem(),
       { label: 'Oyuncu adı…', click: () => changePlayerName() },
-      { label: 'Güncellemeyi denetle', click: () => updater.check() },
+      {
+        label: updater.menuLabel(),
+        click: () => {
+          if (updater.isReady()) updater.installNow();
+          else updater.check({ fromUser: true });
+        }
+      },
       { type: 'separator' },
       {
         label: quitLabel,
@@ -1012,15 +1068,16 @@ if (!gotLock) {
   // Rows come from the main window's page (read-only), are cleaned here, then go to the panel.
   ipcMain.on('mz-rows', (event, rows) => {
     if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents) return;
-    lastRows = logic.sanitizeRows(rows);
+    lastRows = logic.sanitizeRowGroups(rows);
     sendRowsToPanel();
   });
   ipcMain.on('mz-panel', (event, msg) => {
-    if (!panelWin || panelWin.isDestroyed() || event.sender !== panelWin.webContents) return;
+    const panel = panelFor(event.sender);
+    if (!panel) return;
     if (!msg || typeof msg !== 'object') return;
-    if (msg.type === 'hover') { panelHover = !!msg.over; applyPanelMouse(); }
-    else if (msg.type === 'drag') { if (msg.phase === 'start') startPanelDrag(); else stopPanelDrag(true); }
-    else if (msg.type === 'fit') fitPanel(msg.height);
+    if (msg.type === 'hover') { panel.hover = !!msg.over; applyPanelMouse(panel); }
+    else if (msg.type === 'drag') { if (msg.phase === 'start') startPanelDrag(panel); else stopPanelDrag(panel, true); }
+    else if (msg.type === 'fit') fitPanel(panel, msg.height);
     else if (msg.type === 'ready') sendRowsToPanel();
     else if (msg.type === 'close') setPanelOpen(false);
   });
@@ -1039,6 +1096,10 @@ if (!gotLock) {
     else if (!mainWindow || mainWindow.isDestroyed()) return;
     else if (msg.type === 'minimize') mainWindow.minimize();
     else if (msg.type === 'close') mainWindow.close();
+    else if (msg.type === 'update') {
+      if (updater.isReady()) updater.installNow();
+      else updater.check({ fromUser: true });
+    }
   });
 
   app.on('second-instance', (_event, argv) => {
@@ -1062,7 +1123,7 @@ if (!gotLock) {
     clearInterval(pollTimer);
     clearInterval(gameTimer);
     // Quitting keeps panelOpen (the panel returns next launch); just stop its window.
-    closePanelWindow();
+    closePanelWindows();
   });
 
   app.on('will-quit', () => {
@@ -1120,7 +1181,7 @@ if (!gotLock) {
     createTray();
     updateMenus();
     // The Sıra paneli comes back if it was open when the app last closed.
-    if (state.panelOpen) createPanelWindow();
+    if (state.panelOpen) syncPanel();
     closeLauncher();
     await loadSite();
     if (state.mode === 'transparent' && state.clickThrough) {
