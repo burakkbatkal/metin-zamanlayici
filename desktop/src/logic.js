@@ -539,6 +539,9 @@ function downloadStatus(version, progress) {
 
 /** Shown in the launcher's "Yenilikler" box when the release has no notes of its own. */
 const CHANGELOG = {
+  '1.5.6': [
+    'Sıra panelinde çıkış saati büyütüldü ve kontrastı artırıldı; geri sayım biraz küçültüldü'
+  ],
   '1.5.5': [
     'Sıra paneli, sitedeki kanal kartları gibi dört sabit CH kutusu gösterir (geri sayım, çıkış saati, ilerleme çubuğu)'
   ],
