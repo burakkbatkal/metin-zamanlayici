@@ -210,7 +210,11 @@ html.mz-strip.mz-embed main,html.mz-frameless.mz-embed main{padding:0!important}
 #pReset{color:var(--gold);font-size:.78rem;text-decoration:underline;cursor:pointer;margin-left:auto}
 #pReset:hover{color:var(--gold2)}
 .pref .pref-line.sz label{min-width:62px}
-#prefBtn{font-size:.82rem}
+#prefBtn{flex:0 0 auto;margin:0 0 0 10px;font-family:"Cinzel",serif;font-size:.85rem;letter-spacing:.06em;color:var(--gold2);padding:7px 14px;border:1px solid var(--gold);border-radius:999px;background:rgba(212,167,74,.08);white-space:nowrap;cursor:pointer;line-height:inherit}
+#prefBtn:hover,html.pref-open #prefBtn{background:rgba(212,167,74,.22);color:#fff1c4;box-shadow:0 0 10px rgba(212,167,74,.3)}
+html.mz-both #prefBtn{padding:clamp(3px,.45vh,6px) 12px;font-size:.78rem}
+html.mz-strip #prefBtn{display:none!important}
+@media (max-width:480px){#prefBtn{padding:7px 10px;font-size:.78rem;margin-left:4px}}
 html.mz-embed #prefBtn{display:none!important}
 .pref{position:fixed;right:14px;bottom:14px;z-index:70;width:272px;max-height:calc(100vh - 28px);overflow:auto;padding:10px 12px 12px;border-radius:10px;background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--gold);box-shadow:0 12px 32px rgba(0,0,0,.65);font-size:.84rem;color:var(--tx)}
 .pref[hidden]{display:none}
@@ -229,8 +233,7 @@ html.mz-embed #prefBtn{display:none!important}
 .pref-row button{padding:4px 12px;font-size:.82rem}
 #pSave{background:linear-gradient(180deg,#7a5a22,#4e3814);border-color:var(--gold);color:#fff1c4;font-weight:700}
 .pref-hint{margin:2px 0 0;color:var(--mut);font-size:.7rem}
-html.pref-open main{margin:0 auto 0 14px}
-@media (max-width:640px){html.pref-open main{margin:0 auto}.pref{left:8px;right:8px;bottom:8px;width:auto}}
+@media (max-width:640px){.pref{left:8px;right:8px;bottom:8px;width:auto}}
 </style>
 <script>if(window.mzApp)document.documentElement.classList.add('mz-app');
 (function(){var q=new URLSearchParams(location.search),h=document.documentElement.classList;
@@ -245,9 +248,10 @@ if(sik)h.add('mz-sik');})();</script>
     <a id="tabGenel" role="tab" href="?oda=genel">Genel</a>
     <a id="tabKos" role="tab" href="?oda=kizilorman">Kızıl Orman Sonu</a>
     <a id="tabIkisi" role="tab" href="?gorunum=ikisi">Genel + Kızıl Orman Sonu</a>
+    <button id="prefBtn" type="button" aria-haspopup="dialog" aria-controls="prefBox" aria-expanded="false" title="Ayarlarım (yalnız bu cihaz)">⚙ Ayarlarım</button>
   </nav>
   <div class="hdr">
-    <h1>Metin Zamanlayıcı <small style="font-size:.8rem;color:var(--mut)">v8.5.1 · Ortak veri</small></h1>
+    <h1>Metin Zamanlayıcı <small style="font-size:.8rem;color:var(--mut)">v8.5.2 · Ortak veri</small></h1>
     <div class="pres">
       <button type="button" id="maintBtn" class="maint-btn">🔧 Bakım</button>
       <button type="button" id="presBtn" class="pres-btn" aria-pressed="false">Oyunda değilim</button>
@@ -285,7 +289,6 @@ if(sik)h.add('mz-sik');})();</script>
     <label>"Çıktı" (sn erken) <input id="er" type="number" min="0" max="30"></label>
     <label><input id="snd" type="checkbox"> Sesli uyarı açık</label>
     <button id="tst">Sesi test et</button>
-    <button id="prefBtn" type="button">⚙ Ayarlarım</button>
     <button id="ntf">Bildirimi aç</button>
     <button id="dl">Logu indir (CSV)</button>
     <button id="bk">Yedek al</button>
@@ -1542,7 +1545,7 @@ if (VIEW_BOTH) {
   const frame = document.getElementById('kosFrame');
   document.getElementById('grid').after(document.querySelector('.set')); // Genel'in ayarları Genel bloğunun altında
   frame.hidden = false;
-  frame.src = location.pathname + '?oda=' + roomFor(BASE_ROOM, true) + '&gomulu=1&v=851';
+  frame.src = location.pathname + '?oda=' + roomFor(BASE_ROOM, true) + '&gomulu=1&v=852';
   const MZ = ['mz-strip', 'mz-compact', 'mz-frameless'];
   const sync = () => {
     applyBothScale();
@@ -1604,10 +1607,10 @@ if (!EMBED) {
     $('plHint').textContent = PREF_VIEW === 'ikisi' ? 'Boşsa her odanın kendi ortak değeri kullanılır.' : 'Boşsa odanın ortak değeri (' + S.lead + ' sn) kullanılır.';
   };
   const preview = () => { applyPrefs(draftPrefs); syncFrame(); };
-  const closeBox = () => { box.hidden = true; root.classList.remove('pref-open'); draftPrefs = null; applyPrefs(prefs); syncFrame(); };
+  const closeBox = () => { box.hidden = true; root.classList.remove('pref-open'); $('prefBtn').setAttribute('aria-expanded', 'false'); draftPrefs = null; applyPrefs(prefs); syncFrame(); };
   $('prefBtn').addEventListener('click', () => {
     if (!box.hidden) { closeBox(); return; }
-    draftPrefs = clonePrefs(prefs); fill(); box.hidden = false; root.classList.add('pref-open'); applyLayoutScale(draftPrefs);
+    draftPrefs = clonePrefs(prefs); fill(); box.hidden = false; root.classList.add('pref-open'); $('prefBtn').setAttribute('aria-expanded', 'true');
   });
   [['pzs', 's'], ['pzw', 'w'], ['pzh', 'h']].forEach(([id, k]) => $(id).addEventListener('input', e => {
     draftPrefs.scale[PREF_VIEW][k] = parseInt(e.target.value, 10);
