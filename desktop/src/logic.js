@@ -331,7 +331,7 @@ const ROW_TIME = /^\d{1,3}:\d{2}(:\d{2})?$/;
 
 /**
  * Rows the main window sends to the panel: at most four, one per channel,
- * { c, secs, rem, at, state }. Anything else is dropped or cleaned, so a bad
+ * { c, secs, rem, at, state, fill }. Anything else is dropped or cleaned, so a bad
  * message can never put odd text or markup into the panel.
  */
 function sanitizeRows(rows) {
@@ -345,12 +345,17 @@ function sanitizeRows(rows) {
     seen.add(c);
     const num = row.secs === null || row.secs === undefined ? NaN : Number(row.secs);
     const valid = Number.isFinite(num) && ROW_TIME.test(String(row.rem));
+    let fill = 0;
+    if (valid && row.fill != null && Number.isFinite(Number(row.fill))) {
+      fill = Math.min(100, Math.max(0, Math.round(Number(row.fill))));
+    }
     out.push({
       c,
       secs: valid ? Math.max(0, Math.round(num)) : null,
       rem: valid ? String(row.rem) : '--:--',
       at: valid && ROW_TIME.test(String(row.at)) ? String(row.at) : '',
-      state: valid && (row.state === 'soon' || row.state === 'urgent') ? row.state : ''
+      state: valid && (row.state === 'soon' || row.state === 'urgent') ? row.state : '',
+      fill: valid ? fill : 0
     });
     if (out.length >= 4) break;
   }
@@ -438,18 +443,20 @@ function sanitizeName(value) {
 }
 
 /**
- * Which panel rows get a badge: SIRADAKİ on the first row with a time, SON ÇIKAN on the
- * last row with a time (it spawned most recently). Needs two timed rows for the second badge.
+ * Next channel is the timed row with the smallest remaining time (its CH slot does not move).
+ * last is the timed row with the largest remaining time (most recently spawned). Needs two
+ * timed rows for last. Used for in-place emphasis; the panel no longer shows text badges.
  */
 function panelBadges(rows) {
-  const timed = [];
+  let next = -1;
+  let last = -1;
   (Array.isArray(rows) ? rows : []).forEach((row, index) => {
-    if (row && row.secs != null) timed.push(index);
+    if (!row || row.secs == null) return;
+    if (next < 0 || row.secs < rows[next].secs) next = index;
+    if (last < 0 || row.secs > rows[last].secs) last = index;
   });
-  return {
-    next: timed.length ? timed[0] : -1,
-    last: timed.length > 1 ? timed[timed.length - 1] : -1
-  };
+  if (next >= 0 && next === last) last = -1;
+  return { next, last };
 }
 
 /** The game window is found by its title only (a top-level window title, nothing from the game). */
@@ -532,6 +539,9 @@ function downloadStatus(version, progress) {
 
 /** Shown in the launcher's "Yenilikler" box when the release has no notes of its own. */
 const CHANGELOG = {
+  '1.5.5': [
+    'Sıra paneli, sitedeki kanal kartları gibi dört sabit CH kutusu gösterir (geri sayım, çıkış saati, ilerleme çubuğu)'
+  ],
   '1.5.4': [
     '6, 7, 8, 9 tuşlarıyla "Şimdi çıktı" işaretleme kaldırıldı'
   ],

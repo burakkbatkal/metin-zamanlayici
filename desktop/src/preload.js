@@ -168,12 +168,17 @@ function watchFit() {
 
 
 // <mini-rows>
-/** Pure: raw card facts read from the site's DOM -> rows sorted by next spawn. */
+/** Pure: raw card facts read from the site's DOM -> rows in fixed CH1–CH4 order. */
 function miniRows(raw) {
   function parseRem(text) {
     const m = /^(?:(\d+):)?(\d{1,3}):(\d{2})$/.exec(String(text == null ? '' : text).trim());
     if (!m) return null;
     return Number(m[1] || 0) * 3600 + Number(m[2]) * 60 + Number(m[3]);
+  }
+  function parseFill(value) {
+    const n = Number(value);
+    if (!Number.isFinite(n)) return 0;
+    return Math.min(100, Math.max(0, Math.round(n)));
   }
   const rows = (Array.isArray(raw) ? raw : []).map(item => {
     const c = Number(String(item && item.id || '').replace(/\D/g, ''));
@@ -186,28 +191,28 @@ function miniRows(raw) {
       secs,
       rem: secs == null ? '--:--' : String(item.rem).trim(),
       at: secs == null ? '' : at,
-      state: secs == null ? '' : state
+      state: secs == null ? '' : state,
+      fill: secs == null ? 0 : parseFill(item && item.fill)
     };
   }).filter(row => row.c > 0);
-  rows.sort((a, b) => {
-    if ((a.secs == null) !== (b.secs == null)) return a.secs == null ? 1 : -1;
-    if (a.secs !== b.secs) return (a.secs || 0) - (b.secs || 0);
-    return a.c - b.c;
-  });
+  rows.sort((a, b) => a.c - b.c);
   return rows;
 }
 // </mini-rows>
 
-/** Read-only: countdown, next time and state classes of the site's own cards. */
+/** Read-only: countdown, next time, bar fill and state classes of the site's own cards. */
 function readCards() {
   return Array.from(document.querySelectorAll('#grid .card')).map(card => {
     const rem = card.querySelector('.rem');
     const at = card.querySelector('.at');
+    const bar = card.querySelector('.bar i');
+    const fill = bar ? parseFloat(String(bar.style.width || '').replace('%', '')) : NaN;
     return {
       id: card.id,
       rem: rem ? rem.textContent : '',
       at: at ? at.textContent : '',
-      cls: card.className
+      cls: card.className,
+      fill: Number.isFinite(fill) ? fill : 0
     };
   });
 }

@@ -2,24 +2,27 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src 'self'">
 <title>Metin Sırası</title>
 <style>
-  :root { --a: 0.5; --c1: #5ab8ff; --c2: #ff6b6b; --c3: #5fd38a; --c4: #c08cff; --gold: #f3d48a; }
+  @font-face { font-family: Cinzel; font-weight: 700; font-style: normal; src: url('fonts/cinzel-700.ttf') format('truetype'); }
+  @font-face { font-family: "Alegreya Sans"; font-weight: 700; font-style: normal; src: url('fonts/alegreya-700.ttf') format('truetype'); }
+  @font-face { font-family: "Alegreya Sans"; font-weight: 800; font-style: normal; src: url('fonts/alegreya-800.ttf') format('truetype'); }
+  :root { --a: 0.5; --c1: #5ab8ff; --c2: #ff6b6b; --c3: #5fd38a; --c4: #c08cff; --gold: #f3d48a; --bd: #4a3d2a; --card: #1c1814; --card2: #241f19; }
   * { box-sizing: border-box; }
   html, body { margin: 0; background: transparent; overflow: hidden; user-select: none; cursor: default; }
   #panel {
-    position: fixed; top: 0; left: 0; right: 0;
-    padding: 0 6px 5px;
+    position: fixed; top: 0; left: 0; width: 236px; height: 134px;
+    padding: 0 5px 4px;
     background: rgba(12, 9, 7, var(--a));
     border: 1px solid rgba(243, 212, 138, 0.4);
     border-radius: 8px;
     color: #fff6d8;
-    font: 700 13px/1.2 "Segoe UI", "Alegreya Sans", sans-serif;
+    font: 700 13px/1.2 "Alegreya Sans", "Segoe UI", sans-serif;
     overflow: hidden;
   }
   .handle {
-    position: relative; height: 18px; margin: 0 -6px 2px;
+    position: relative; height: 18px; margin: 0 -5px 2px;
     display: flex; align-items: center; justify-content: center;
     background: rgba(243, 212, 138, 0.14); cursor: move;
   }
@@ -32,62 +35,90 @@
     font: 700 13px/13px "Segoe UI", sans-serif; cursor: pointer;
   }
   #x:hover { background: #8a2e2e; border-color: #ffb0a0; color: #fff; }
-  .cols, .row {
-    display: grid; grid-template-columns: 36px 1fr auto; align-items: center; column-gap: 8px;
-  }
-  .cols {
-    padding: 0 4px 0 7px; font-size: 9px; font-weight: 600; letter-spacing: .06em;
-    color: rgba(239, 230, 210, 0.5); text-transform: lowercase;
-  }
-  .cols span:nth-child(3) { text-align: right; }
-  #list { margin-top: 1px; }
-  .row {
-    position: relative; height: 23px; padding: 0 4px; margin-top: 1px;
-    border-radius: 5px; border-left: 3px solid var(--cc);
-  }
-  .row b {
-    text-align: center; font-size: 11px; font-weight: 800; color: #120f0c;
-    background: var(--cc); border-radius: 3px; padding: 0 2px;
-  }
-  .rem {
-    display: flex; align-items: center; gap: 6px; min-width: 0;
-    font-size: 19px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--cc);
-    text-shadow: 0 0 8px color-mix(in srgb, var(--cc) 55%, transparent), 0 1px 2px #000;
-  }
-  .at {
-    font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums;
-    color: rgba(239, 230, 210, 0.78); text-shadow: 0 1px 2px #000; text-align: right;
-  }
-  .next {
-    flex: 0 0 auto; font-size: 8px; font-weight: 800; letter-spacing: .08em; line-height: 1;
-    padding: 2px 4px; border-radius: 3px; color: #120f0c; background: var(--gold);
-    text-shadow: none; box-shadow: 0 0 7px rgba(243, 212, 138, 0.85);
-    animation: glow 1.4s ease-in-out infinite alternate;
-  }
-  .last {
-    flex: 0 0 auto; font-size: 8px; font-weight: 800; letter-spacing: .08em; line-height: 1;
-    padding: 2px 4px; border-radius: 3px; color: #d8d3c8; background: rgba(120, 120, 120, 0.55);
-    border: 1px solid rgba(190, 190, 190, 0.35); text-shadow: none; font-style: normal;
-  }
   #testTag {
-    display: none; margin: 0 -6px 3px; padding: 3px 4px;
-    text-align: center; font-size: 10px; font-weight: 800; letter-spacing: .16em;
+    display: none; position: absolute; left: 4px; top: 2px;
+    padding: 1px 3px; border-radius: 2px;
+    font-size: 7px; font-weight: 800; letter-spacing: .08em; line-height: 1.2;
     color: #1a0c00; background: #f3c14a;
-    box-shadow: 0 0 10px rgba(243, 193, 74, 0.85);
   }
   #panel.test-room #testTag { display: block; }
   #panel.test-room { border-color: #f3c14a; }
   #panel.test-room .handle { background: rgba(243, 193, 74, 0.38); }
-  @keyframes glow {
-    from { box-shadow: 0 0 3px rgba(243, 212, 138, 0.5); }
-    to { box-shadow: 0 0 10px rgba(243, 212, 138, 1); }
+  #cards {
+    display: grid; grid-template-columns: 1fr 1fr 1fr 1fr;
+    gap: 2px; height: calc(100% - 20px);
   }
-  .row.empty { opacity: .45; }
-  .row.soon { background: color-mix(in srgb, var(--cc) 20%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--cc) 70%, transparent); }
-  .row.urgent { background: color-mix(in srgb, var(--cc) 28%, transparent); animation: pulse .8s ease-in-out infinite alternate; }
+  .card {
+    --cc: var(--c1);
+    position: relative; min-width: 0; height: 100%;
+    display: flex; flex-direction: column; align-items: center;
+    padding: 2px 2px 3px;
+    background: linear-gradient(180deg, var(--card2), var(--card));
+    border: 1px solid var(--bd);
+    border-top: 2px solid var(--cc);
+    border-radius: 5px;
+    box-shadow: inset 0 1px 0 rgba(255, 230, 170, .06);
+    overflow: hidden;
+  }
+  .card::before {
+    content: ""; position: absolute; inset: 0; border-radius: 4px; pointer-events: none;
+    background: radial-gradient(ellipse at 50% 0, color-mix(in srgb, var(--cc) 16%, transparent), transparent 70%);
+  }
+  .card[data-c="1"] { --cc: var(--c1); }
+  .card[data-c="2"] { --cc: var(--c2); }
+  .card[data-c="3"] { --cc: var(--c3); }
+  .card[data-c="4"] { --cc: var(--c4); }
+  .card b.ch {
+    position: relative; z-index: 1; margin-top: 2px;
+    font-family: Cinzel, Georgia, serif; font-weight: 700;
+    font-size: 8px; letter-spacing: .04em; line-height: 1;
+    color: #120f0c; background: var(--cc);
+    padding: 2px 3px; border-radius: 2px;
+    box-shadow: 0 0 6px color-mix(in srgb, var(--cc) 40%, transparent);
+  }
+  .rem {
+    position: relative; z-index: 1;
+    font-family: Cinzel, Georgia, serif; font-weight: 700;
+    font-variant-numeric: tabular-nums; color: var(--cc);
+    text-shadow: 0 0 8px color-mix(in srgb, var(--cc) 40%, transparent);
+    font-size: 16px; letter-spacing: -0.05em; line-height: 1; text-align: center;
+    white-space: nowrap; min-width: 0; max-width: 100%;
+    margin: auto 0 2px;
+  }
+  .at {
+    position: relative; z-index: 1;
+    font-variant-numeric: tabular-nums; font-weight: 700;
+    font-size: 7.5px; color: rgba(239, 230, 210, 0.8); text-align: center;
+    white-space: nowrap; max-width: 100%;
+    letter-spacing: -0.03em; margin-bottom: 3px;
+  }
+  .bar {
+    position: relative; z-index: 1;
+    width: 100%; height: 3px; margin-top: auto;
+    background: #0d0b09; border: 1px solid var(--bd); border-radius: 2px; overflow: hidden;
+  }
+  .bar i {
+    display: block; height: 100%; width: 0;
+    background: linear-gradient(90deg, color-mix(in srgb, var(--cc) 50%, #000), var(--cc));
+  }
+  .card.empty { opacity: .45; }
+  .card.empty .rem { color: rgba(239, 230, 210, 0.55); text-shadow: none; }
+  .card.next {
+    border-color: color-mix(in srgb, var(--gold) 70%, var(--bd));
+    border-top-color: var(--cc);
+    box-shadow: 0 0 0 1px var(--gold), 0 0 8px color-mix(in srgb, var(--cc) 55%, transparent),
+                0 0 10px rgba(243, 212, 138, 0.45);
+  }
+  .card.soon { box-shadow: 0 0 0 1px color-mix(in srgb, var(--cc) 70%, transparent); }
+  .card.urgent {
+    animation: pulse .8s ease-in-out infinite alternate;
+  }
+  .card.next.urgent {
+    animation: pulse .8s ease-in-out infinite alternate;
+  }
   @keyframes pulse {
-    from { box-shadow: 0 0 0 1px var(--cc), 0 0 6px color-mix(in srgb, var(--cc) 40%, transparent); }
-    to { box-shadow: 0 0 0 2px var(--cc), 0 0 16px color-mix(in srgb, var(--cc) 80%, transparent); }
+    from { box-shadow: 0 0 0 1px var(--gold), 0 0 6px color-mix(in srgb, var(--cc) 40%, transparent); }
+    to { box-shadow: 0 0 0 2px var(--gold), 0 0 16px color-mix(in srgb, var(--cc) 80%, transparent); }
   }
 </style>
 </head>
@@ -95,50 +126,53 @@
 <div id="panel">
   <div class="handle" id="handle" title="Sürükle">
     <span class="title">METİN SIRASI</span>
+    <span id="testTag">TEST ODASI</span>
     <button id="x" type="button" title="Paneli kapat" aria-label="Paneli kapat">&times;</button>
   </div>
-  <div id="testTag">TEST ODASI</div>
-  <div class="cols"><span>kanal</span><span>kalan</span><span>çıkış saati</span></div>
-  <div id="list"></div>
+  <div id="cards"></div>
 </div>
 <script>
   const $ = id => document.getElementById(id);
+  const CHANNELS = [1, 2, 3, 4];
   const api = window.mzPanel;
   function render(payload) {
-    const list = $('list');
-    const rows = Array.isArray(payload && payload.rows) ? payload.rows : [];
-    const badges = (payload && payload.badges) || { next: -1, last: -1 };
-    const nodes = rows.map((row, index) => {
-      const el = document.createElement('div');
+    const incoming = Array.isArray(payload && payload.rows) ? payload.rows : [];
+    const byC = new Map();
+    incoming.forEach(row => { if (row && CHANNELS.includes(row.c) && !byC.has(row.c)) byC.set(row.c, row); });
+    let nextC = null, best = Infinity;
+    CHANNELS.forEach(c => {
+      const row = byC.get(c);
+      if (row && row.secs != null && row.secs < best) { best = row.secs; nextC = c; }
+    });
+    const nodes = CHANNELS.map(c => {
+      const row = byC.get(c) || { c, secs: null, rem: '--:--', at: '', state: '', fill: 0 };
       const empty = row.secs == null;
-      el.className = 'row' + (row.state ? ' ' + row.state : '') + (empty ? ' empty' : '');
-      el.style.setProperty('--cc', 'var(--c' + row.c + ')');
+      const el = document.createElement('div');
+      const state = empty ? '' : (row.state || '');
+      el.className = 'card'
+        + (state ? ' ' + state : '')
+        + (empty ? ' empty' : '')
+        + (c === nextC ? ' next' : '');
+      el.dataset.c = String(c);
       const tag = document.createElement('b');
-      tag.textContent = 'CH' + row.c;
-      const rem = document.createElement('span');
+      tag.className = 'ch';
+      tag.textContent = 'CH' + c;
+      const rem = document.createElement('div');
       rem.className = 'rem';
-      if (index === badges.next) {
-        const next = document.createElement('i');
-        next.className = 'next';
-        next.textContent = 'SIRADAKİ';
-        next.style.fontStyle = 'normal';
-        rem.appendChild(next);
-      } else if (index === badges.last) {
-        const last = document.createElement('i');
-        last.className = 'last';
-        last.textContent = 'SON ÇIKAN';
-        rem.appendChild(last);
-      }
-      const num = document.createElement('span');
-      num.textContent = row.rem;
-      rem.appendChild(num);
-      const at = document.createElement('span');
+      rem.textContent = row.rem || '--:--';
+      const at = document.createElement('div');
       at.className = 'at';
-      at.textContent = row.at || '';
-      el.append(tag, rem, at);
+      at.textContent = empty ? '' : (row.at || '');
+      const bar = document.createElement('div');
+      bar.className = 'bar';
+      const fill = document.createElement('i');
+      const pct = empty ? 0 : Math.min(100, Math.max(0, Number(row.fill) || 0));
+      fill.style.width = pct + '%';
+      bar.appendChild(fill);
+      el.append(tag, rem, at, bar);
       return el;
     });
-    list.replaceChildren(...nodes);
+    $('cards').replaceChildren(...nodes);
   }
   api.onStyle(style => {
     const a = Number(style && style.alpha);
