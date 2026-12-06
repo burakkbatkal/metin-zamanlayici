@@ -135,7 +135,7 @@ test('release workflow publishes latest.yml with the Actions token', () => {
   assert.match(workflow, /latest\.yml/);
   assert.match(workflow, /--publish always/);
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '1.5.5');
+  assert.equal(pkg.version, '1.5.6');
   assert.equal(pkg.build.publish.provider, 'github');
   assert.equal(pkg.build.publish.owner, 'burakkbatkal');
   assert.equal(pkg.build.publish.repo, 'metin-zamanlayici');
@@ -789,8 +789,6 @@ test('1.5.4 removes the 6-9 global Şimdi çıktı shortcuts and their hints', (
 
 // ---- 1.5.5 ----
 test('1.5.5 sıra paneli is the site-style card grid at the same overlay size', () => {
-  const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '1.5.5');
   const html = fs.readFileSync(path.join(__dirname, '..', 'src', 'panel.html'), 'utf8');
   const preload = fs.readFileSync(path.join(__dirname, '..', 'src', 'preload.js'), 'utf8');
   const logicSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'logic.js'), 'utf8');
@@ -810,4 +808,30 @@ test('1.5.5 sıra paneli is the site-style card grid at the same overlay size', 
   const notes = fs.readFileSync(path.join(__dirname, '..', 'release-notes', '1.5.5.md'), 'utf8');
   assert.match(notes, /sabit CH/);
   assert.ok(logic.notesForVersion('1.5.5', null).some(line => /sabit CH/.test(line)));
+});
+
+// ---- 1.5.6 ----
+test('1.5.6 panel exit time is larger and higher contrast; size and shortcuts stay', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
+  assert.equal(pkg.version, '1.5.6');
+  assert.ok(pkg.scripts && pkg.build && pkg.devDependencies);
+  assert.equal(pkg.build.win.target[0].target, 'nsis');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'src', 'panel.html'), 'utf8');
+  const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8');
+  assert.match(html, /width: 236px/);
+  assert.match(html, /height: 134px/);
+  assert.match(html, /font-size: 13px/);          // countdown
+  assert.match(html, /font-size: 11px/);          // exit time
+  assert.match(html, /font-weight: 800/);
+  assert.match(html, /#fff6d8/);
+  assert.match(html, /text-shadow: 0 1px 2px #000/);
+  assert.doesNotMatch(html, /font-size: 16px/);
+  assert.doesNotMatch(html, /font-size: 7\.5px/);
+  assert.equal(logic.PANEL_WIDTH, 236);
+  assert.equal(main.includes('globalShortcut'), false);
+  assert.match(main, /logic\.digitAction\(input, typing\)/);
+  assert.match(main, /key === 'F5'/);
+  const notes = fs.readFileSync(path.join(__dirname, '..', 'release-notes', '1.5.6.md'), 'utf8');
+  assert.match(notes, /çıkış saati/);
+  assert.ok(logic.notesForVersion('1.5.6', null).some(line => /çıkış saati/.test(line)));
 });
