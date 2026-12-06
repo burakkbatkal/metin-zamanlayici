@@ -33,6 +33,11 @@ h1 small{display:block;font-family:"Alegreya Sans",sans-serif;font-size:.78rem!i
 .ord{font-size:.95rem;color:var(--mut)}
 .ord b{color:var(--mut)!important;font-family:inherit!important;font-weight:600}
 .ord b.f{color:var(--gold2)!important}
+.tabs{display:flex;justify-content:center;gap:6px;margin:0 0 14px}
+.tabs a{flex:0 1 auto;font-family:"Cinzel",serif;font-size:.85rem;letter-spacing:.06em;color:var(--mut);text-decoration:none;padding:7px 18px;border:1px solid var(--bd);border-radius:8px;background:linear-gradient(180deg,var(--card2),var(--card));white-space:nowrap}
+.tabs a:hover{color:var(--tx)}
+.tabs a[aria-selected="true"]{color:#120f0c;background:linear-gradient(180deg,#f3d48a,#d4a74a);border-color:var(--gold);box-shadow:0 0 12px rgba(212,167,74,.35);font-weight:700}
+@media (max-width:480px){.tabs a{padding:7px 10px;font-size:.78rem}}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:12px}
 .card{border-radius:10px;padding:12px 14px 14px;position:relative;border-top:3px solid var(--cc);transition:box-shadow .3s,border-color .3s}
 .card:before{content:"";position:absolute;inset:0;border-radius:10px;pointer-events:none;background:radial-gradient(ellipse at 50% 0,color-mix(in srgb,var(--cc) 14%,transparent),transparent 65%)}
@@ -141,8 +146,12 @@ html.mz-app .dl-app{display:none}
 </head>
 <body>
 <main>
+  <nav class="tabs" id="tabs" role="tablist" aria-label="Bölge">
+    <a id="tabGenel" role="tab" href="?oda=genel">Genel</a>
+    <a id="tabKos" role="tab" href="?oda=kizilorman">Kızıl Orman Sonu</a>
+  </nav>
   <div class="hdr">
-    <h1>Metin Zamanlayıcı <small style="font-size:.8rem;color:var(--mut)">v8.3.3 · Ortak veri</small></h1>
+    <h1>Metin Zamanlayıcı <small style="font-size:.8rem;color:var(--mut)">v8.4.0 · Ortak veri</small></h1>
     <div class="pres">
       <button type="button" id="maintBtn" class="maint-btn">🔧 Bakım</button>
       <button type="button" id="presBtn" class="pres-btn" aria-pressed="false">Oyunda değilim</button>
@@ -210,21 +219,47 @@ const FB_CONFIG = {
 };
 const CH = [1, 2, 3, 4];
 const SAY = { 1: 'bir', 2: 'iki', 3: 'üç', 4: 'dört' };
-let S = { interval: 7.75, lead: 25, sound: true, base: {}, log: {} };
+// ---- Bölge sekmeleri: Genel ve Kızıl Orman Sonu (her biri ayrı oda yolu) ----
+// genel -> rooms/genel, kizilorman -> rooms/kizilorman; deneme: test -> rooms/test, test-kizilorman -> rooms/test-kizilorman.
+const KOS_ROOM = 'kizilorman', KOS_SUFFIX = '-kizilorman';
+const cleanRoom = v => String(v || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40);
+function isKosRoom(r) { return r === KOS_ROOM || r.endsWith(KOS_SUFFIX); }
+function baseOfRoom(r) { return r === KOS_ROOM ? 'genel' : (r.endsWith(KOS_SUFFIX) ? (r.slice(0, -KOS_SUFFIX.length) || 'genel') : r); }
+function roomFor(base, kos) { return kos ? (base === 'genel' ? KOS_ROOM : base + KOS_SUFFIX) : base; }
+const ROOM = cleanRoom(new URLSearchParams(location.search).get('oda')) || 'genel'; // parametresiz = Genel
+const IS_KOS = isKosRoom(ROOM);
+// Oda verisi (base/log/interval/lead/Bakım) ROOM'da ayrı. Varlık, ziyaret sayacı, oturumlar ve EXP kullanıcıya bağlıdır: ana odada (BASE_ROOM) kalır.
+const BASE_ROOM = baseOfRoom(ROOM);
+document.documentElement.dataset.room = ROOM;
+
+// Kızıl Orman Sonu: 6 dk döngü ve kendi yerel kaydı (Genel'in saatleri/döngüsü karışmasın).
+const LS_KEY = IS_KOS ? 'metin-timer-v2-' + ROOM : 'metin-timer-v2';
+let S = { interval: IS_KOS ? 6 : 7.75, lead: 25, sound: true, base: {}, log: {} };
 
 try {
-  const r = localStorage.getItem('metin-timer-v2');
+  const r = localStorage.getItem(LS_KEY);
   if (r) S = Object.assign(S, JSON.parse(r));
   S.log = S.log || {};
 } catch (e) {}
 
 const saveLocal = () => {
-  try { localStorage.setItem('metin-timer-v2', JSON.stringify(S)); } catch (e) {}
+  try { localStorage.setItem(LS_KEY, JSON.stringify(S)); } catch (e) {}
 };
 const save = () => { saveLocal(); push(); };
 
 // ---- Ortak veri (Firebase) ----
-const ROOM = (new URLSearchParams(location.search).get('oda') || 'genel').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40) || 'genel';
+(function wireTabs() {
+  const g = document.getElementById('tabGenel'), k = document.getElementById('tabKos');
+  if (!g || !k) return;
+  const href = kos => location.pathname + '?oda=' + roomFor(BASE_ROOM, kos);
+  g.href = href(false); k.href = href(true);
+  g.setAttribute('aria-selected', IS_KOS ? 'false' : 'true');
+  k.setAttribute('aria-selected', IS_KOS ? 'true' : 'false');
+  [g, k].forEach((a, i) => a.addEventListener('click', e => {
+    if ((i === 1) === IS_KOS) { e.preventDefault(); return; }
+    try { sessionStorage.setItem('metin-tabswitch', '1'); } catch (err) {}
+  }));
+})();
 let roomRef = null, R = null; // R: son gelen ortak veri
 
 // ---- Oyundayım (varlık; oda verisinin dışında, _stat_ gibi kardeş yollar) ----
@@ -310,7 +345,7 @@ function writePresence() {
   const data = { on: true, start: presStart, last: presLast };
   if (appInGame()) { data.ingame = true; data.name = appName() || 'Oyuncu'; }
   if (presRef) return presRef.child(deviceId()).set(data).catch(() => {});
-  return fetch(presUrl('rooms/_presence_' + ROOM + '/' + deviceId()), {
+  return fetch(presUrl('rooms/_presence_' + BASE_ROOM + '/' + deviceId()), {
     method: 'PUT', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data), keepalive: true
   }).catch(() => {});
@@ -347,7 +382,7 @@ function renderWho() {
     ' &middot; <b>' + whoUsr + '</b> farklı kişi &middot; <b>' + whoVis + '</b> toplam giriş';
 }
 // ---- EXP (salt okunur; okumaları exp-takip/push.js yazar: rooms/_exp_<oda>/readings) ----
-const EXP_PATH = 'rooms/_exp_' + ROOM + '/readings';
+const EXP_PATH = 'rooms/_exp_' + BASE_ROOM + '/readings';
 const EXP_TZ = 3 * 3600 * 1000; // İstanbul, sabit UTC+3
 const EXP_DAYS = 2; // bugün, son 24 saat ve seçilen aralık (dün+bugün) için yeterli
 let expReadings = [];
@@ -535,7 +570,7 @@ function watchExp(db) {
 function sessionKey(start) { return deviceId() + '_' + start; }
 function writeSession(start, end, beacon) {
   const data = { id: deviceId(), start: start, end: end };
-  const path = 'rooms/_sessions_' + ROOM + '/' + sessionKey(start);
+  const path = 'rooms/_sessions_' + BASE_ROOM + '/' + sessionKey(start);
   // sendBeacon yalnızca POST yapar; belirli anahtara POST alt düğüm açar. Kapanışta PUT+keepalive.
   if (sessRef && !beacon) return sessRef.child(sessionKey(start)).set(data).catch(() => {});
   return fetch(presUrl(path), {
@@ -544,7 +579,7 @@ function writeSession(start, end, beacon) {
   }).catch(() => {});
 }
 function deletePresence(beacon) {
-  const path = 'rooms/_presence_' + ROOM + '/' + deviceId();
+  const path = 'rooms/_presence_' + BASE_ROOM + '/' + deviceId();
   if (presRef && !beacon) return presRef.child(deviceId()).remove().catch(() => {});
   return fetch(presUrl(path), { method: 'DELETE', keepalive: true }).catch(() => {});
 }
@@ -686,13 +721,15 @@ function startSync() {
     const db = firebase.database();
     roomRef = db.ref('rooms/' + ROOM);
     watchExp(db);
-    const STAT = db.ref('rooms/_stat_' + ROOM), TS = firebase.database.ServerValue.TIMESTAMP;
+    const STAT = db.ref('rooms/_stat_' + BASE_ROOM), TS = firebase.database.ServerValue.TIMESTAMP;
     const me = STAT.child('online').push();
     const uid = deviceId();
-    STAT.child('visits').set(firebase.database.ServerValue.increment(1));
+    let tabSwitch = false;
+    try { tabSwitch = sessionStorage.getItem('metin-tabswitch') === '1'; sessionStorage.removeItem('metin-tabswitch'); } catch (e) {}
+    if (!tabSwitch) STAT.child('visits').set(firebase.database.ServerValue.increment(1)); // sekme değiştirmek giriş sayılmaz
     STAT.child('users/' + uid).set(TS);
-    presRef = db.ref('rooms/_presence_' + ROOM);
-    sessRef = db.ref('rooms/_sessions_' + ROOM);
+    presRef = db.ref('rooms/_presence_' + BASE_ROOM);
+    sessRef = db.ref('rooms/_sessions_' + BASE_ROOM);
     presRef.on('value', s => { presSnap = s.val(); updatePresCount(presSnap); });
     setInterval(() => updatePresCount(presSnap), 15000);
     recoverPresence();
@@ -1210,13 +1247,13 @@ function tick() {
   const nx = document.getElementById('next');
   if (bc === null) {
     nx.textContent = 'Henüz saat girilmedi.';
-    document.title = 'Metin Zamanlayıcı';
+    document.title = IS_KOS ? 'Kızıl Orman Sonu' : 'Metin Zamanlayıcı';
   } else {
     document.getElementById('c' + bc).classList.add('soon');
     ord.sort((x, y) => x[0] - y[0]);
     const os = ord.map((o, i) => '<b' + (i ? '' : ' class="f"') + '>CH' + o[1] + '</b> ' + mmss(o[0] - now)).join(' &rarr; ');
     nx.innerHTML = '<span>Sıradaki: <b>CH' + bc + '</b> &middot; <b>' + mmss(best - now) + '</b> sonra</span><span class="ord">Sıra: ' + os + '</span>';
-    document.title = 'CH' + bc + ' ' + mmss(best - now);
+    document.title = (IS_KOS ? 'KOS ' : '') + 'CH' + bc + ' ' + mmss(best - now);
   }
 }
 
