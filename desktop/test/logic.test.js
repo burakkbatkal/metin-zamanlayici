@@ -135,7 +135,7 @@ test('release workflow publishes latest.yml with the Actions token', () => {
   assert.match(workflow, /latest\.yml/);
   assert.match(workflow, /--publish always/);
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '1.5.6');
+  assert.equal(pkg.version, '1.5.7');
   assert.equal(pkg.build.publish.provider, 'github');
   assert.equal(pkg.build.publish.owner, 'burakkbatkal');
   assert.equal(pkg.build.publish.repo, 'metin-zamanlayici');
@@ -397,11 +397,11 @@ test('panel on/off is a saved toggle and survives restarts', () => {
   // a user close (×) goes through setPanelOpen(false); a quit never clears panelOpen
   const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8');
   assert.match(main, /type === 'close'\) setPanelOpen\(false\)/);
-  assert.match(main, /if \(state\.panelOpen\) createPanelWindow\(\)/);
+  assert.match(main, /if \(state\.panelOpen\) syncPanel\(\)/);
   const before = main.slice(main.indexOf("app.on('before-quit'"), main.indexOf("app.on('will-quit'"));
   assert.doesNotMatch(before, /panelOpen\s*=/);
   // closing the main window closes the panel too
-  assert.match(main, /win === mainWindow && !recreating\) closePanelWindow\(\)/);
+  assert.match(main, /win === mainWindow && !recreating\) closePanelWindows\(\)/);
 });
 
 test('a saved Mini sıra view from 1.4.1 recovers to Normal, with the panel keeping its spot', () => {
@@ -697,8 +697,9 @@ test('1.5.1 deneme odası is test, turns off to genel, and is remembered', () =>
   assert.match(main, /Deneme odası \(test\)/);
   assert.equal((main.match(/testRoomMenuItem\(\)/g) || []).length, 3);
   assert.match(main, /function setTestRoom\(/);
-  assert.match(main, /setRoom\(logic\.roomForToggle\(on\)\)/);
-  assert.match(main, /testRoom: logic\.isTestRoom\(state\.room\)/);
+  assert.match(main, /setRoom\(logic\.roomForToggle\(on, state\.room\)\)/);
+  assert.match(main, /testRoom: test/);
+  assert.match(main, /const test = logic\.isTestRoom\(state\.room\)/);
   assert.doesNotMatch(main, /rooms\/genel/);
   assert.doesNotMatch(logicSrc + main, /interval.*=.*7\.75|7\.75.*interval/);
 });
@@ -812,10 +813,6 @@ test('1.5.5 sıra paneli is the site-style card grid at the same overlay size', 
 
 // ---- 1.5.6 ----
 test('1.5.6 panel exit time is larger and higher contrast; size and shortcuts stay', () => {
-  const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '1.5.6');
-  assert.ok(pkg.scripts && pkg.build && pkg.devDependencies);
-  assert.equal(pkg.build.win.target[0].target, 'nsis');
   const html = fs.readFileSync(path.join(__dirname, '..', 'src', 'panel.html'), 'utf8');
   const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8');
   assert.match(html, /width: 236px/);
@@ -834,4 +831,106 @@ test('1.5.6 panel exit time is larger and higher contrast; size and shortcuts st
   const notes = fs.readFileSync(path.join(__dirname, '..', 'release-notes', '1.5.6.md'), 'utf8');
   assert.match(notes, /çıkış saati/);
   assert.ok(logic.notesForVersion('1.5.6', null).some(line => /çıkış saati/.test(line)));
+});
+
+// ---- 1.5.7 ----
+test('1.5.7 update check labels and a ready update always open a dialog', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
+  assert.equal(pkg.version, '1.5.7');
+  assert.ok(pkg.scripts && pkg.build && pkg.devDependencies);
+  assert.equal(logic.updateMenuLabel({ kind: 'checking' }, '1.5.7'), 'Kontrol ediliyor…');
+  assert.equal(logic.updateMenuLabel({ kind: 'uptodate' }, '1.5.7'), 'Güncelsin (1.5.7)');
+  assert.equal(logic.updateMenuLabel({ kind: 'downloading', percent: 42.8 }, '1.5.7'), 'İndiriliyor %42');
+  assert.equal(logic.updateMenuLabel({ kind: 'ready' }, '1.5.7'), 'Hazır – Yeniden başlat');
+  assert.equal(logic.updateMenuLabel({ kind: 'error', message: 'net yok' }, '1.5.7'), 'Hata: net yok');
+  assert.equal(logic.updateMenuLabel({ kind: 'idle' }, '1.5.7'), 'Güncellemeyi denetle');
+  assert.equal(logic.updateMenuLabel(null, '1.5.7'), 'Güncellemeyi denetle');
+  const updater = fs.readFileSync(path.join(__dirname, '..', 'src', 'updater.js'), 'utf8');
+  const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8');
+  const preload = fs.readFileSync(path.join(__dirname, '..', 'src', 'preload.js'), 'utf8');
+  const announce = updater.slice(updater.indexOf('function announce()'), updater.indexOf('function emit('));
+  assert.match(announce, /showMessageBox/);
+  assert.match(announce, /duyuru: hazır penceresi/);
+  // Notification may be tried, but must not skip the dialog
+  assert.doesNotMatch(announce, /if \(Notification\.isSupported\(\)\) \{[\s\S]*note\.show\(\);\s*return;/);
+  assert.match(updater, /fromUser/);
+  assert.match(updater, /kullanıcı kontrolü/);
+  assert.match(main, /updater\.menuLabel\(\)/);
+  assert.match(main, /fromUser: true/);
+  assert.match(main, /barLabel/);
+  assert.match(preload, /id="mz-update"/);
+  assert.match(preload, /send\('update'\)/);
+  const notes = fs.readFileSync(path.join(__dirname, '..', 'release-notes', '1.5.7.md'), 'utf8');
+  assert.match(notes, /görünür/);
+  assert.ok(logic.notesForVersion('1.5.7', null).some(line => /görünür/.test(line)));
+});
+
+test('1.5.7 Genel + Kızıl Orman Sonu: two-room view, two panels, rows kept apart', () => {
+  const site = logic.SITE_URL;
+  // pseudo rooms map to ?gorunum=ikisi and back; they are never sent as ?oda=ikisi
+  assert.equal(logic.isBothRoom('ikisi'), true);
+  assert.equal(logic.isBothRoom('test-ikisi'), true);
+  assert.equal(logic.isBothRoom('genel'), false);
+  assert.equal(logic.buildSiteUrl(site, 'ikisi'), site + '?gorunum=ikisi');
+  assert.equal(logic.buildSiteUrl(site, 'test-ikisi'), site + '?gorunum=ikisi&oda=test');
+  assert.equal(logic.roomFromUrl(site + '?gorunum=ikisi'), 'ikisi');
+  assert.equal(logic.roomFromUrl(site + '?gorunum=ikisi&oda=test'), 'test-ikisi');
+  assert.equal(logic.roomFromUrl(site + '?oda=kizilorman'), 'kizilorman');
+  assert.equal(logic.buildSiteUrl(site, logic.roomFromUrl(site + '?gorunum=ikisi')), site + '?gorunum=ikisi');
+  // the test toggle stays inside the view; elsewhere it behaves as before
+  assert.equal(logic.roomForToggle(true, 'ikisi'), 'test-ikisi');
+  assert.equal(logic.roomForToggle(false, 'test-ikisi'), 'ikisi');
+  assert.equal(logic.roomForToggle(true, 'kizilorman'), 'test');
+  assert.equal(logic.isTestRoom('test-ikisi'), true);
+  assert.equal(logic.normalizeState({ room: 'ikisi' }).room, 'ikisi');
+  // titles: two panels in the view, one titled panel elsewhere, custom rooms stay plain
+  assert.equal(logic.panelTitle('ikisi', 0), 'Genel');
+  assert.equal(logic.panelTitle('ikisi', 1), 'Kızıl Orman Sonu');
+  assert.equal(logic.panelTitle('kizilorman', 0), 'Kızıl Orman Sonu');
+  assert.equal(logic.panelTitle('test-kizilorman', 0), 'Kızıl Orman Sonu');
+  assert.equal(logic.panelTitle('genel', 0), 'Genel');
+  assert.equal(logic.panelTitle('', 0), 'Genel');
+  assert.equal(logic.panelTitle('Oda1', 0), '');
+  // rows: a plain list is panel 1 only; { both } is cleaned per panel and never mixed
+  const a = [{ c: 1, secs: 10, rem: '00:10', at: '12:00:10', state: '', fill: 5 }];
+  const b = [{ c: 2, secs: 20, rem: '00:20', at: '12:00:20', state: 'urgent', fill: 9 }];
+  assert.deepEqual(logic.sanitizeRowGroups(a), [logic.sanitizeRows(a), []]);
+  const both = logic.sanitizeRowGroups({ both: [a, b] });
+  assert.equal(both[0][0].c, 1);
+  assert.equal(both[1][0].c, 2);
+  assert.equal(both[1][0].state, 'urgent');
+  assert.deepEqual(logic.sanitizeRowGroups(null), [[], []]);
+  assert.deepEqual(logic.sanitizeRowGroups({ both: 'x' }), [[], []]);
+  // each panel keeps its own saved position; the second starts beside the first
+  const area = { x: 0, y: 0, width: 1920, height: 1040 };
+  const first = logic.panelBounds(area, null, [area], false, 0);
+  const second = logic.panelBounds(area, null, [area], false, 1);
+  assert.equal(first.width, 236);
+  assert.equal(second.width, 236);
+  assert.equal(second.x, first.x + 236 + 8);
+  assert.equal(second.y, first.y);
+  assert.deepEqual(logic.panelBounds(area, { x: 500, y: 300, width: 236, height: 136 }, [area], false, 1).x, 500);
+  const st = logic.normalizeState({ bounds: { panel: { x: 1, y: 2, width: 236, height: 136 }, panel2: { x: 300, y: 4, width: 236, height: 136 } } });
+  assert.equal(st.bounds.panel.x, 1);
+  assert.equal(st.bounds.panel2.x, 300);
+  assert.equal(logic.normalizeState({}).bounds.panel2, null);
+  // wiring: one slot-aware panel list, the existing Sıra paneli toggle opens/closes both, a menu entry, no new button
+  const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8');
+  const pre = fs.readFileSync(path.join(__dirname, '..', 'src', 'preload.js'), 'utf8');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'src', 'panel.html'), 'utf8');
+  assert.match(main, /const wantedSlots = \(\) => \(logic\.isBothRoom\(state\.room\) \? \[0, 1\] : \[0\]\)/);
+  assert.match(main, /function bothRoomMenuItem\(/);
+  assert.equal((main.match(/bothRoomMenuItem\(\)/g) || []).length, 3);
+  assert.match(main, /lastRows = logic\.sanitizeRowGroups\(rows\)/);
+  assert.match(main, /panelKey = p => \(p\.slot === 1 \? 'panel2' : 'panel'\)/);
+  assert.match(pre, /gorunum'\) === 'ikisi'/);
+  assert.match(pre, /both: \[rows, miniRows\(readCards\(kos\)\)\]/);
+  assert.doesNotMatch(pre, /id="mz-both"|data-act="both"/);
+  assert.match(html, /id="title"/);
+  assert.match(html, /toLocaleUpperCase\('tr'\)/);
+  assert.equal(logic.PANEL_WIDTH, 236);
+  assert.ok(logic.notesForVersion('1.5.7', null).some(line => /Kızıl Orman Sonu/.test(line)));
+  const notes = fs.readFileSync(path.join(__dirname, '..', 'release-notes', '1.5.7.md'), 'utf8');
+  assert.match(notes, /Genel \+ Kızıl Orman Sonu/);
+  assert.match(notes, /görünür/);
 });
