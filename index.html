@@ -213,7 +213,10 @@ html.mz-strip.mz-embed main,html.mz-frameless.mz-embed main{padding:0!important}
 #prefBtn{flex:0 0 auto;margin:0 0 0 10px;font-family:"Cinzel",serif;font-size:.85rem;letter-spacing:.06em;color:var(--gold2);padding:7px 14px;border:1px solid var(--gold);border-radius:999px;background:rgba(212,167,74,.08);white-space:nowrap;cursor:pointer;line-height:inherit}
 #prefBtn:hover,html.pref-open #prefBtn{background:rgba(212,167,74,.22);color:#fff1c4;box-shadow:0 0 10px rgba(212,167,74,.3)}
 html.mz-both #prefBtn{padding:clamp(3px,.45vh,6px) 12px;font-size:.78rem}
-html.mz-strip #prefBtn{display:none!important}
+/* Uygulamanın Kompakt şerit / Çerçevesiz mini görünümü: eski (v8.4.1) yerleşim aynen. Ölçek sarmalayıcıları şeffaf olur
+   (içerik yine <main>'in doğrudan flex çocukları gibi dizilir, uygulamanın 'order' kuralları çalışır), kişisel % ölçek yok sayılır, sekmeler gizlenir. */
+html.mz-strip #szOuter,html.mz-strip #szInner{display:contents!important;transform:none!important;width:auto!important;height:auto!important}
+html.mz-strip .tabs,html.mz-strip #prefBtn{display:none!important}
 @media (max-width:480px){#prefBtn{padding:7px 10px;font-size:.78rem;margin-left:4px}}
 html.mz-embed #prefBtn{display:none!important}
 .pref{position:fixed;right:14px;bottom:14px;z-index:70;width:272px;max-height:calc(100vh - 28px);overflow:auto;padding:10px 12px 12px;border-radius:10px;background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--gold);box-shadow:0 12px 32px rgba(0,0,0,.65);font-size:.84rem;color:var(--tx)}
@@ -251,7 +254,7 @@ if(sik)h.add('mz-sik');})();</script>
     <button id="prefBtn" type="button" aria-haspopup="dialog" aria-controls="prefBox" aria-expanded="false" title="Ayarlarım (yalnız bu cihaz)">⚙ Ayarlarım</button>
   </nav>
   <div class="hdr">
-    <h1>Metin Zamanlayıcı <small style="font-size:.8rem;color:var(--mut)">v8.5.2 · Ortak veri</small></h1>
+    <h1>Metin Zamanlayıcı <small style="font-size:.8rem;color:var(--mut)">v8.5.3 · Ortak veri</small></h1>
     <div class="pres">
       <button type="button" id="maintBtn" class="maint-btn">🔧 Bakım</button>
       <button type="button" id="presBtn" class="pres-btn" aria-pressed="false">Oyunda değilim</button>
@@ -1545,7 +1548,7 @@ if (VIEW_BOTH) {
   const frame = document.getElementById('kosFrame');
   document.getElementById('grid').after(document.querySelector('.set')); // Genel'in ayarları Genel bloğunun altında
   frame.hidden = false;
-  frame.src = location.pathname + '?oda=' + roomFor(BASE_ROOM, true) + '&gomulu=1&v=852';
+  frame.src = location.pathname + '?oda=' + roomFor(BASE_ROOM, true) + '&gomulu=1&v=853';
   const MZ = ['mz-strip', 'mz-compact', 'mz-frameless'];
   const sync = () => {
     applyBothScale();
