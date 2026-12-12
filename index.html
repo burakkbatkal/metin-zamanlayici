@@ -106,6 +106,29 @@ html.mz-strip #expBox,html.mz-frameless #expBox{order:5;flex:1 1 100%;min-width:
 html.mz-strip #expBox .exp-list,html.mz-strip #expBox .exp-aralik,html.mz-frameless #expBox .exp-list,html.mz-frameless #expBox .exp-aralik{display:none!important}
 html.mz-strip #expBox[open]>summary,html.mz-frameless #expBox[open]>summary{border-bottom:none!important}
 html.mz-strip #expBox>summary,html.mz-frameless #expBox>summary{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.exp-lv{margin-top:8px}
+.exp-lvbar{height:5px;border-radius:3px;background:rgba(255,255,255,.08);overflow:hidden}
+.exp-lvbar i{display:block;height:100%;background:linear-gradient(90deg,#b8862f,var(--gold2));border-radius:3px}
+.exp-lvtxt{margin-top:3px;font-size:.78rem;color:var(--mut);font-variant-numeric:tabular-nums}
+.exp-run{font-size:.74rem;color:var(--mut);font-weight:400}
+
+.exp-list.exp-tbl{display:block;padding:6px 12px 8px}
+.exp-tbl table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.exp-tbl th{font-size:.74rem;font-weight:600;color:var(--gold);text-align:left;padding:4px 10px;border-bottom:1px solid var(--bd);letter-spacing:.04em;text-transform:uppercase}
+.exp-tbl td{padding:9px 10px;border-bottom:1px solid rgba(255,255,255,.05);vertical-align:middle}
+.exp-tbl tr:last-child td{border-bottom:0}
+.exp-tbl .nm{font-weight:700;font-size:1.05rem;color:var(--tx)}
+.exp-tbl .lr{font-size:.78rem;color:var(--mut)}
+.exp-tbl .big{font-size:1.25rem;font-weight:800;color:#7ee2a0;white-space:nowrap}
+.exp-tbl .mid{font-size:1.02rem;font-weight:700;color:#7ee2a0;white-space:nowrap}
+.exp-tbl .zero{color:var(--mut)}
+.exp-tbl .run{display:block;font-size:.72rem;color:var(--mut);font-weight:400}
+.exp-tbl .lvtop{display:flex;justify-content:space-between;font-size:.8rem;color:var(--tx);margin-bottom:3px}
+.exp-tbl .lvtop b{color:var(--gold2)}
+.exp-tbl .lvsub{font-size:.74rem;color:var(--mut);margin-top:3px;white-space:nowrap}
+.exp-tbl .lvcol{width:40%}
+@media (max-width:640px){.exp-tbl th,.exp-tbl td{padding:6px 5px}.exp-tbl th{font-size:.66rem}.exp-tbl .nm{font-size:.95rem}.exp-tbl .big{font-size:1.05rem}.exp-tbl .mid{font-size:.92rem}.exp-tbl .lvsub{white-space:normal}.exp-tbl .lvcol{width:36%}.exp-tbl .run{white-space:nowrap}}
+
 .exp-empty{padding:6px 2px;font-size:.85rem;color:var(--mut)}
 @media (max-width:520px){.exp-today{font-size:1.05rem}}
 #toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:linear-gradient(180deg,#3a2f20,#251e15);border:1px solid var(--gold);color:var(--gold2);padding:10px 16px;border-radius:8px;font-weight:600;display:none;max-width:90vw;box-shadow:0 8px 24px rgba(0,0,0,.6)}
@@ -264,7 +287,7 @@ if(sik)h.add('mz-sik');})();</script>
     <button id="prefBtn" type="button" aria-haspopup="dialog" aria-controls="prefBox" aria-expanded="false" title="Ayarlarım (yalnız bu cihaz)">⚙ Ayarlarım</button>
   </nav>
   <div class="hdr">
-    <h1>Metin Zamanlayıcı <small style="font-size:.8rem;color:var(--mut)">v8.5.11 · Ortak veri</small></h1>
+    <h1>Metin Zamanlayıcı <small style="font-size:.8rem;color:var(--mut)">v8.5.13 · Ortak veri</small></h1>
     <div class="pres">
       <button type="button" id="maintBtn" class="maint-btn">🔧 Bakım</button>
       <button type="button" id="presBtn" class="pres-btn" aria-pressed="false">Oyunda değilim</button>
@@ -750,10 +773,11 @@ function expSelectedBounds(now) {
     if (sameDay) { toMs += 86400000; overnight = true; }
     else invalid = true; // farklı günlerde bitiş başlangıçtan önce: veri yok
   }
+  const reqTo = toMs;
   if (toMs > now) toMs = now; // gelecekteki kısım son okumaya kadar sayılır
   if (fromMs > now) invalid = true; // tamamen gelecekte: veri yok
   const custom = !(dayA === today0 && dayB === today0);
-  return { fromMs: fromMs, toMs: toMs, custom: custom, overnight: overnight, day0: dayA, dayB: dayB, range: dayA !== dayB, invalid: invalid };
+  return { fromMs: fromMs, toMs: toMs, reqTo: reqTo, custom: custom, overnight: overnight, day0: dayA, dayB: dayB, range: dayA !== dayB, invalid: invalid };
 }
 const EXP_MIN_FALLBACK = '2026-12-02';
 let expMinDate = EXP_MIN_FALLBACK; // ilk okumanın günü (veriden hesaplanır)
@@ -814,6 +838,54 @@ function expStats(readings, now) {
     };
   });
 }
+// Standart Metin2 EXP tablosu (tr/en-wiki.metin2.gameforge.com "EXP"): EXP_NEXT[L-1] = L seviyesinden L+1'e geçmek için gereken EXP.
+const EXP_NEXT = [300,800,1500,2500,4300,7200,11000,17000,24000,33000,43000,58000,76000,100000,130000,169000,219000,283000,365000,472000,610000,705000,813000,937000,1077000,1237000,1418000,1624000,1857000,2122000,2421000,2761000,3145000,3580000,4073000,4632000,5194000,5717000,6264000,6837000,7600000,8274000,8990000,9753000,10560000,11410000,12320000,13270000,14280000,15340000,16870000,18960000,19980000,21420000,22930000,24580000,26200000,27960000,29800000,32780000,36060000,39670000,43640000,48000000,52800000,58080000,63890000,70280000,77310000,85040000,93540000,102900000,113200000,124500000,137000000,150700000,165700000,236990000,260650000,286780000,315000000,346970000,381680000,419770000,461760000,508040000,558740000,614640000,676130000,743730000,1041222000,1145344200,1259878620,1385866482,1524453130,1676898443,1844588288,2029047116,2050000000,2150000000,2210000000,2250000000,2280000000,2310000000,2330000000,2350000000,2370000000,2390000000,2400000000,2410000000,2420000000,2430000000,2440000000,2450000000,2460000000,2470000000,2480000000,2490000000,2500000000,697500000];
+function fmtMilyonKisa(n) {
+  const v = n / 1e6;
+  return (v >= 10 ? v.toFixed(0) : v.toFixed(1)).replace('.', ',') + ' milyon';
+}
+// yönelme eki: okunuşa göre ('Lv 82'ye', 'Lv 83'e', 'Lv 90'a' ...)
+function expYonelme(n) {
+  const bir = ['e', 'e', 'ye', 'e', 'e', 'e', 'ya', 'ye', 'e', 'a'];      // 0,1,2,3,4,5,6,7,8,9
+  const on = ['e', 'a', 'ye', 'a', 'a', 'ye', 'a', 'e', 'e', 'a'];        // 0,10,20,...,90
+  const d = n % 10;
+  return "'" + (d ? bir[d] : on[Math.floor(n / 10) % 10]);
+}
+function fmtMilyon1(n) { return (n / 1e6).toFixed(1).replace('.', ','); }
+function fmtMilyonReq(n) { // gereken: tam sayıya yakınsa tam (346.970.000 -> 347), değilse bir ondalık
+  const v = n / 1e6, r = Math.round(v);
+  return (Math.abs(v - r) < 0.05 ? String(r) : v.toFixed(1)).replace('.', ',');
+}
+function expLevelHtml(last) {
+  const need = EXP_NEXT[last.level - 1];
+  if (!(last.exp >= 0)) return '';
+  if (!need) return '<div class="exp-lv"><div class="exp-lvtxt">Mevcut: ' + fmtMilyon1(last.exp) + ' milyon</div></div>';
+  const pct = Math.max(0, Math.min(100, last.exp / need * 100));
+  const left = Math.max(0, need - last.exp);
+  return '<div class="exp-lv"><div class="exp-lvbar"><i style="width:' + pct.toFixed(1) + '%"></i></div>' +
+    '<div class="exp-lvtxt">Lv ' + (last.level + 1) + expYonelme(last.level + 1) + ': %' + Math.floor(pct) + ' · ' + fmtMilyon1(last.exp) + ' / ' + fmtMilyonReq(need) + ' milyon · kalan ' + fmtMilyonKisa(left) + '</div></div>';
+}
+
+function expParts(s, now) {
+  const last = s.last;
+  const running = !!(s.selected && s.selInfo && s.selInfo.reqTo > now);
+  const need = EXP_NEXT[last.level - 1];
+  const pct = need ? Math.max(0, Math.min(100, last.exp / need * 100)) : null;
+  return {
+    name: esc(s.name),
+    lr: 'Lv ' + last.level + (last.rank > 0 ? ' · ' + last.rank + '. sıra' : ''),
+    today: s.today ? fmtMilyon(s.today.gain) : 'veri yok',
+    todayZero: !s.today || s.today.gain <= 0,
+    sel: s.selected ? fmtMilyon(s.selected.gain) : 'veri yok',
+    selZero: !s.selected || s.selected.gain <= 0,
+    running: running,
+    need: need, pct: pct,
+    pctTxt: pct == null ? '' : '%' + Math.floor(pct),
+    cur: fmtMilyon1(last.exp), req: need ? fmtMilyonReq(need) : '',
+    left: need ? fmtMilyonKisa(Math.max(0, need - last.exp)) : '',
+    next: 'Lv ' + (last.level + 1) + expYonelme(last.level + 1)
+  };
+}
 function renderExp() {
   initExpRange();
   const box = document.getElementById('expList'), sum = document.getElementById('expSum');
@@ -821,32 +893,21 @@ function renderExp() {
   const stats = expStats(expReadings, Date.now());
   if (!stats.length) { box.innerHTML = '<div class="exp-empty">Henüz okuma yok.</div>'; sum.textContent = 'veri bekleniyor'; return; }
   const now = Date.now();
-  sum.innerHTML = stats.map(s => esc(s.name) + ' <b>' + fmtExpFull(s.last.exp) + '</b>').join(' &middot; ');
-  box.innerHTML = stats.map(s => {
-    const last = s.last;
-    const lr = 'Lv ' + last.level + (last.rank > 0 ? ' · ' + last.rank + '. sıra' : '');
-    let todayTxt, todayCls = 'exp-today';
-    if (!s.today) { todayTxt = 'Bugün: veri yok'; todayCls += ' zero'; }
-    else {
-      todayTxt = 'Bugün (' + expRange(s.today.from, s.today.to, now) + '): ' + fmtMilyon(s.today.gain);
-      if (s.today.gain <= 0) todayCls += ' zero';
-    }
-    const h24Inner = !s.hours24
-      ? 'Son 24 saat: veri yok'
-      : 'Son 24 saat (' + expRange(s.hours24.from, s.hours24.to, now) + '): <b>' + fmtMilyon(s.hours24.gain) + '</b>';
-    let selInner, selCls = 'exp-sel';
-    if (!s.selected) { selInner = expSelNone(s.selInfo); selCls += ' zero'; }
-    else {
-      selInner = 'Seçilen (' + (s.selInfo && (s.selInfo.custom || s.selInfo.overnight) ? expSelLabel(s.selInfo, s.selected.from, s.selected.to) : expRange(s.selected.from, s.selected.to, now)) + '): <b>' + fmtMilyon(s.selected.gain) + '</b>';
-      if (s.selected.gain <= 0) selCls += ' zero';
-    }
-    return '<div class="exp-card">' +
-      '<div class="exp-top"><span class="exp-nm">' + esc(s.name) + '</span><span class="exp-lr">' + lr + '</span></div>' +
-      '<div class="' + todayCls + '">' + todayTxt + '</div>' +
-      '<div class="exp-h24">' + h24Inner + '</div>' +
-      '<div class="' + selCls + '">' + selInner + '</div>' +
-      '<div class="exp-upd">son güncelleme ' + expClockHM(last.t) + '</div></div>';
-  }).join('');
+  const lastT = Math.max.apply(null, stats.map(s => s.last.t));
+  sum.textContent = 'son güncelleme ' + expHM(lastT);
+  const P = stats.map(s => expParts(s, now));
+
+  box.classList.add('exp-tbl');
+  const bar = p => p.need ? '<div class="exp-lvbar"><i style="width:' + p.pct.toFixed(1) + '%"></i></div>' : '';
+  box.innerHTML = '<table><thead><tr><th>Karakter</th><th>Bugün</th><th>Seçilen aralık</th><th>Level ilerleme</th></tr></thead><tbody>' +
+    P.map(p => '<tr><td><div class="nm">' + p.name + '</div><div class="lr">' + p.lr + '</div></td>' +
+      '<td class="big' + (p.todayZero ? ' zero' : '') + '">' + p.today + '</td>' +
+      '<td class="mid' + (p.selZero ? ' zero' : '') + '">' + p.sel + (p.running ? '<span class="run">(devam ediyor)</span>' : '') + '</td>' +
+      '<td class="lvcol">' + (p.need
+        ? '<div class="lvtop"><span>' + p.next + '</span><b>' + p.pctTxt + '</b></div>' + bar(p) + '<div class="lvsub">' + p.cur + ' / ' + p.req + ' milyon · kalan ' + p.left + '</div>'
+        : '<div class="lvsub">Mevcut: ' + p.cur + ' milyon</div>') + '</td></tr>').join('') +
+    '</tbody></table>';
+
 }
 function watchExp(db) {
   const box = document.getElementById('expBox');
@@ -1653,7 +1714,7 @@ if (VIEW_BOTH) {
   const frame = document.getElementById('kosFrame');
   document.getElementById('grid').after(document.querySelector('.set')); // Genel'in ayarları Genel bloğunun altında
   frame.hidden = false;
-  frame.src = location.pathname + '?oda=' + roomFor(BASE_ROOM, true) + '&gomulu=1&v=8511' + (WATCH ? '&izle=1' : '');
+  frame.src = location.pathname + '?oda=' + roomFor(BASE_ROOM, true) + '&gomulu=1&v=8513' + (WATCH ? '&izle=1' : '');
   const MZ = ['mz-strip', 'mz-compact', 'mz-frameless'];
   const sync = () => {
     applyBothScale();
