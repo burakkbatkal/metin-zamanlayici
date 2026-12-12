@@ -96,6 +96,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--gold2);outline-
 .exp-sel b{color:#7ee2a0;font-weight:700}
 .exp-sel.zero{color:var(--mut)}
 .exp-aralik{display:flex;align-items:center;flex-wrap:nowrap;gap:6px 8px;padding:2px 12px 4px;color:var(--mut);font-size:.85rem;min-width:0;overflow:visible}
+.exp-aralik .sub-lbl{color:var(--mut);font-size:.8rem;flex:0 0 auto;white-space:nowrap}
 .exp-aralik .lbl{color:var(--gold);font-weight:600;flex:0 0 auto;white-space:nowrap}
 .exp-aralik{flex-wrap:wrap}
 .exp-aralik input[type=date]{width:8.2rem;min-width:8.2rem;flex:0 0 8.2rem;margin:0;background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--bd);color:var(--tx);border-radius:6px;padding:3px 6px;font:inherit;font-variant-numeric:tabular-nums;color-scheme:dark;box-sizing:border-box}
@@ -263,7 +264,7 @@ if(sik)h.add('mz-sik');})();</script>
     <button id="prefBtn" type="button" aria-haspopup="dialog" aria-controls="prefBox" aria-expanded="false" title="Ayarlarım (yalnız bu cihaz)">⚙ Ayarlarım</button>
   </nav>
   <div class="hdr">
-    <h1>Metin Zamanlayıcı <small style="font-size:.8rem;color:var(--mut)">v8.5.9 · Ortak veri</small></h1>
+    <h1>Metin Zamanlayıcı <small style="font-size:.8rem;color:var(--mut)">v8.5.11 · Ortak veri</small></h1>
     <div class="pres">
       <button type="button" id="maintBtn" class="maint-btn">🔧 Bakım</button>
       <button type="button" id="presBtn" class="pres-btn" aria-pressed="false">Oyunda değilim</button>
@@ -290,9 +291,11 @@ if(sik)h.add('mz-sik');})();</script>
     <div class="exp-list" id="expList"><div class="exp-empty">Henüz okuma yok.</div></div>
     <div class="exp-aralik" id="expAralik">
       <span class="lbl">Aralık:</span>
+      <span class="sub-lbl">Başlangıç</span>
       <input type="date" id="expDate" aria-label="Başlangıç günü" title="Başlangıç günü">
       <input type="time" id="expFrom" aria-label="Başlangıç saati" step="60">
       <span>–</span>
+      <span class="sub-lbl">Bitiş</span>
       <input type="date" id="expDate2" aria-label="Bitiş günü" title="Bitiş günü">
       <input type="time" id="expTo" aria-label="Bitiş saati" step="60">
     </div>
@@ -709,6 +712,10 @@ function expDateDay0(str) { // 'YYYY-MM-DD' (İstanbul günü) -> o günün 00:0
   return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) - EXP_TZ : null;
 }
 function expSelLabel(sel, from, to) {
+  if (sel.overnight && !sel.custom) { // bugün seçili, gece yarısını aşan aralık: 'SS:DD–SS:DD' (bitiş ertesi gündeyse tarihiyle), 'dün' yok
+    const cross = expDay(from) !== expDay(to);
+    return expHM(from) + '–' + (cross ? expDateLabel(expDay(to) * 86400000 - EXP_TZ) + ' ' : '') + expHM(to);
+  }
   if (sel.range) return expDateLabel(expDay(from) * 86400000 - EXP_TZ) + ' ' + expHM(from) + ' – ' + expDateLabel(expDay(to) * 86400000 - EXP_TZ) + ' ' + expHM(to);
   return expSelRange(sel, from, to);
 }
@@ -736,17 +743,17 @@ function expSelectedBounds(now) {
   const dayA = p1 != null ? p1 : today0, dayB = p2 != null ? p2 : today0;
   let fromMs = expHmToMs(from, dayA), toMs = expHmToMs(to, dayB);
   if (fromMs == null || toMs == null) return null;
-  const sameDay = dayA === dayB, bothToday = sameDay && dayA === today0;
-  let invalid = false;
+  const sameDay = dayA === dayB;
+  let invalid = false, overnight = false;
   if (fromMs > toMs) {
-    // aynı gün ve bitiş saati önceyse: bugünde eski davranış (önceki akşamdan), geçmiş/gelecek günde ertesi geceye taşar
-    if (sameDay) { if (bothToday) fromMs -= 86400000; else toMs += 86400000; }
+    // aynı gün ve bitiş saati önceyse (00:00 dahil): ertesi günün bitiş saatine kadar sayılır (bugün dahil)
+    if (sameDay) { toMs += 86400000; overnight = true; }
     else invalid = true; // farklı günlerde bitiş başlangıçtan önce: veri yok
   }
   if (toMs > now) toMs = now; // gelecekteki kısım son okumaya kadar sayılır
   if (fromMs > now) invalid = true; // tamamen gelecekte: veri yok
   const custom = !(dayA === today0 && dayB === today0);
-  return { fromMs: fromMs, toMs: toMs, custom: custom, day0: dayA, dayB: dayB, range: dayA !== dayB, invalid: invalid };
+  return { fromMs: fromMs, toMs: toMs, custom: custom, overnight: overnight, day0: dayA, dayB: dayB, range: dayA !== dayB, invalid: invalid };
 }
 const EXP_MIN_FALLBACK = '2026-12-02';
 let expMinDate = EXP_MIN_FALLBACK; // ilk okumanın günü (veriden hesaplanır)
@@ -830,7 +837,7 @@ function renderExp() {
     let selInner, selCls = 'exp-sel';
     if (!s.selected) { selInner = expSelNone(s.selInfo); selCls += ' zero'; }
     else {
-      selInner = 'Seçilen (' + (s.selInfo && s.selInfo.custom ? expSelLabel(s.selInfo, s.selected.from, s.selected.to) : expRange(s.selected.from, s.selected.to, now)) + '): <b>' + fmtMilyon(s.selected.gain) + '</b>';
+      selInner = 'Seçilen (' + (s.selInfo && (s.selInfo.custom || s.selInfo.overnight) ? expSelLabel(s.selInfo, s.selected.from, s.selected.to) : expRange(s.selected.from, s.selected.to, now)) + '): <b>' + fmtMilyon(s.selected.gain) + '</b>';
       if (s.selected.gain <= 0) selCls += ' zero';
     }
     return '<div class="exp-card">' +
@@ -1646,7 +1653,7 @@ if (VIEW_BOTH) {
   const frame = document.getElementById('kosFrame');
   document.getElementById('grid').after(document.querySelector('.set')); // Genel'in ayarları Genel bloğunun altında
   frame.hidden = false;
-  frame.src = location.pathname + '?oda=' + roomFor(BASE_ROOM, true) + '&gomulu=1&v=859' + (WATCH ? '&izle=1' : '');
+  frame.src = location.pathname + '?oda=' + roomFor(BASE_ROOM, true) + '&gomulu=1&v=8511' + (WATCH ? '&izle=1' : '');
   const MZ = ['mz-strip', 'mz-compact', 'mz-frameless'];
   const sync = () => {
     applyBothScale();
