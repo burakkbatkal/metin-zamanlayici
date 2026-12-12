@@ -97,8 +97,9 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--gold2);outline-
 .exp-sel.zero{color:var(--mut)}
 .exp-aralik{display:flex;align-items:center;flex-wrap:nowrap;gap:6px 8px;padding:2px 12px 4px;color:var(--mut);font-size:.85rem;min-width:0;overflow:visible}
 .exp-aralik .lbl{color:var(--gold);font-weight:600;flex:0 0 auto;white-space:nowrap}
-.exp-aralik input[type=date]{width:8.6rem;min-width:8.6rem;flex:0 0 8.6rem;margin:0;background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--bd);color:var(--tx);border-radius:6px;padding:3px 6px;font:inherit;font-variant-numeric:tabular-nums;color-scheme:dark;box-sizing:border-box}
-.exp-aralik input[type=time]{width:9rem;min-width:9rem;max-width:9rem;flex:0 0 9rem;margin:0;background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--bd);color:var(--tx);border-radius:6px;padding:3px 6px;font:inherit;font-variant-numeric:tabular-nums;color-scheme:dark;box-sizing:border-box}
+.exp-aralik{flex-wrap:wrap}
+.exp-aralik input[type=date]{width:8.2rem;min-width:8.2rem;flex:0 0 8.2rem;margin:0;background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--bd);color:var(--tx);border-radius:6px;padding:3px 6px;font:inherit;font-variant-numeric:tabular-nums;color-scheme:dark;box-sizing:border-box}
+.exp-aralik input[type=time]{width:7.4rem;min-width:7.4rem;max-width:7.4rem;flex:0 0 7.4rem;margin:0;background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--bd);color:var(--tx);border-radius:6px;padding:3px 6px;font:inherit;font-variant-numeric:tabular-nums;color-scheme:dark;box-sizing:border-box}
 @media (max-width:520px){.exp-aralik{flex-wrap:wrap}}
 html.mz-strip #expBox,html.mz-frameless #expBox{order:5;flex:1 1 100%;min-width:0;margin:2px 0 0!important}
 html.mz-strip #expBox .exp-list,html.mz-strip #expBox .exp-aralik,html.mz-frameless #expBox .exp-list,html.mz-frameless #expBox .exp-aralik{display:none!important}
@@ -262,7 +263,7 @@ if(sik)h.add('mz-sik');})();</script>
     <button id="prefBtn" type="button" aria-haspopup="dialog" aria-controls="prefBox" aria-expanded="false" title="Ayarlarım (yalnız bu cihaz)">⚙ Ayarlarım</button>
   </nav>
   <div class="hdr">
-    <h1>Metin Zamanlayıcı <small style="font-size:.8rem;color:var(--mut)">v8.5.7 · Ortak veri</small></h1>
+    <h1>Metin Zamanlayıcı <small style="font-size:.8rem;color:var(--mut)">v8.5.9 · Ortak veri</small></h1>
     <div class="pres">
       <button type="button" id="maintBtn" class="maint-btn">🔧 Bakım</button>
       <button type="button" id="presBtn" class="pres-btn" aria-pressed="false">Oyunda değilim</button>
@@ -289,10 +290,11 @@ if(sik)h.add('mz-sik');})();</script>
     <div class="exp-list" id="expList"><div class="exp-empty">Henüz okuma yok.</div></div>
     <div class="exp-aralik" id="expAralik">
       <span class="lbl">Aralık:</span>
-      <input type="date" id="expDate" aria-label="Gün" title="Gün">
-      <input type="time" id="expFrom" aria-label="Başlangıç" step="60">
+      <input type="date" id="expDate" aria-label="Başlangıç günü" title="Başlangıç günü">
+      <input type="time" id="expFrom" aria-label="Başlangıç saati" step="60">
       <span>–</span>
-      <input type="time" id="expTo" aria-label="Bitiş" step="60">
+      <input type="date" id="expDate2" aria-label="Bitiş günü" title="Bitiş günü">
+      <input type="time" id="expTo" aria-label="Bitiş saati" step="60">
     </div>
   </details>
   <section class="set">
@@ -706,6 +708,15 @@ function expDateDay0(str) { // 'YYYY-MM-DD' (İstanbul günü) -> o günün 00:0
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(str || ''));
   return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) - EXP_TZ : null;
 }
+function expSelLabel(sel, from, to) {
+  if (sel.range) return expDateLabel(expDay(from) * 86400000 - EXP_TZ) + ' ' + expHM(from) + ' – ' + expDateLabel(expDay(to) * 86400000 - EXP_TZ) + ' ' + expHM(to);
+  return expSelRange(sel, from, to);
+}
+function expSelNone(sel) {
+  if (!sel || !sel.custom) return 'Seçilen: veri yok';
+  if (sel.range) return 'Seçilen (' + expDateLabel(sel.day0) + ' – ' + expDateLabel(sel.dayB) + '): veri yok';
+  return 'Seçilen (' + expDateLabel(sel.day0) + '): veri yok';
+}
 function expSelRange(sel, from, to) { // seçilen geçmiş gün: 'GG.AA · SS:DD–SS:DD' (gece yarısını geçerse bitişe ertesi günün tarihi)
   const cross = expDay(from) !== expDay(to);
   return expDateLabel(sel.day0) + ' · ' + expHM(from) + '–' + (cross ? expDateLabel(expDay(to) * 86400000 - EXP_TZ) + ' ' : '') + expHM(to);
@@ -720,15 +731,38 @@ function expSelectedBounds(now) {
   let from = (fromEl && fromEl.value) || (saved && saved.from) || '00:00';
   let to = (toEl && toEl.value) || (saved && saved.to) || expHM(now);
   const today0 = expDay(now) * 86400000 - EXP_TZ;
-  const dateEl = document.getElementById('expDate');
-  const pick = dateEl && dateEl.value ? expDateDay0(dateEl.value) : null;
-  const custom = pick != null && pick !== today0 && pick < today0;
-  const day0 = custom ? pick : today0;
-  let fromMs = expHmToMs(from, day0), toMs = expHmToMs(to, day0);
+  const d1 = document.getElementById('expDate'), d2 = document.getElementById('expDate2');
+  const p1 = d1 && d1.value ? expDateDay0(d1.value) : null, p2 = d2 && d2.value ? expDateDay0(d2.value) : null;
+  const dayA = p1 != null ? p1 : today0, dayB = p2 != null ? p2 : today0;
+  let fromMs = expHmToMs(from, dayA), toMs = expHmToMs(to, dayB);
   if (fromMs == null || toMs == null) return null;
-  if (fromMs > toMs) { if (custom) toMs += 86400000; else fromMs -= 86400000; } // bitiş başlangıçtan önceyse: seçilen günde ertesi geceye taşar; bugünde eski davranış (önceki akşamdan)
-  if (toMs > now) toMs = now;
-  return { fromMs: fromMs, toMs: toMs, custom: custom, day0: day0 };
+  const sameDay = dayA === dayB, bothToday = sameDay && dayA === today0;
+  let invalid = false;
+  if (fromMs > toMs) {
+    // aynı gün ve bitiş saati önceyse: bugünde eski davranış (önceki akşamdan), geçmiş/gelecek günde ertesi geceye taşar
+    if (sameDay) { if (bothToday) fromMs -= 86400000; else toMs += 86400000; }
+    else invalid = true; // farklı günlerde bitiş başlangıçtan önce: veri yok
+  }
+  if (toMs > now) toMs = now; // gelecekteki kısım son okumaya kadar sayılır
+  if (fromMs > now) invalid = true; // tamamen gelecekte: veri yok
+  const custom = !(dayA === today0 && dayB === today0);
+  return { fromMs: fromMs, toMs: toMs, custom: custom, day0: dayA, dayB: dayB, range: dayA !== dayB, invalid: invalid };
+}
+const EXP_MIN_FALLBACK = '2026-12-02';
+let expMinDate = EXP_MIN_FALLBACK; // ilk okumanın günü (veriden hesaplanır)
+function expClampDates() {
+  [document.getElementById('expDate'), document.getElementById('expDate2')].forEach(el => {
+    if (!el) return;
+    el.min = expMinDate;
+    el.removeAttribute('max');
+    if (el.value && el.value < expMinDate) el.value = expMinDate;
+  });
+}
+function expUpdateMinDate() {
+  if (!expReadings.length) return;
+  let m = Infinity; expReadings.forEach(r => { if (r.t < m) m = r.t; });
+  const d = expTodayStr(m);
+  if (d !== expMinDate) { expMinDate = d; expClampDates(); renderExp(); }
 }
 function initExpRange() {
   const fromEl = document.getElementById('expFrom'), toEl = document.getElementById('expTo');
@@ -736,18 +770,18 @@ function initExpRange() {
   const saved = expRangeSaved();
   fromEl.value = (saved && saved.from) || '00:00';
   toEl.value = (saved && saved.to) || expHM(Date.now());
-  const dateEl = document.getElementById('expDate');
-  if (dateEl) {
-    const today = expTodayStr(Date.now());
-    dateEl.max = today;
-    dateEl.value = (saved && saved.date && saved.day === today && expDateDay0(saved.date) != null) ? saved.date : today;
-  }
+  const dateEl = document.getElementById('expDate'), dateEl2 = document.getElementById('expDate2');
+  const today = expTodayStr(Date.now());
+  const keep = saved && saved.day === today;
+  if (dateEl) dateEl.value = (keep && saved.date && expDateDay0(saved.date) != null) ? saved.date : today;
+  if (dateEl2) dateEl2.value = (keep && saved.date2 && expDateDay0(saved.date2) != null) ? saved.date2 : today;
+  expClampDates();
   const onCh = () => {
-    try { localStorage.setItem(EXP_RANGE_LS, JSON.stringify({ from: fromEl.value, to: toEl.value, date: dateEl ? dateEl.value : undefined, day: expTodayStr(Date.now()) })); } catch (e) {}
-    if (dateEl && dateEl.value && dateEl.value > expTodayStr(Date.now())) dateEl.value = expTodayStr(Date.now());
+    expClampDates();
+    try { localStorage.setItem(EXP_RANGE_LS, JSON.stringify({ from: fromEl.value, to: toEl.value, date: dateEl ? dateEl.value : undefined, date2: dateEl2 ? dateEl2.value : undefined, day: expTodayStr(Date.now()) })); } catch (e) {}
     renderExp();
   };
-  if (dateEl) { dateEl.addEventListener('change', onCh); dateEl.addEventListener('input', onCh); }
+  [dateEl, dateEl2].forEach(el => { if (el) { el.addEventListener('change', onCh); el.addEventListener('input', onCh); } });
   fromEl.addEventListener('change', onCh);
   toEl.addEventListener('change', onCh);
   fromEl.addEventListener('input', onCh);
@@ -768,7 +802,7 @@ function expStats(readings, now) {
       name, last,
       today: expPeriodGain(list, day0, now, day0),
       hours24: expPeriodGain(list, ago24, now, null),
-      selected: sel && sel.toMs >= sel.fromMs ? expPeriodGain(list, sel.fromMs, sel.toMs, sel.fromMs) : null,
+      selected: sel && !sel.invalid && sel.toMs >= sel.fromMs ? expPeriodGain(list, sel.fromMs, sel.toMs, sel.fromMs) : null,
       selInfo: sel
     };
   });
@@ -794,9 +828,9 @@ function renderExp() {
       ? 'Son 24 saat: veri yok'
       : 'Son 24 saat (' + expRange(s.hours24.from, s.hours24.to, now) + '): <b>' + fmtMilyon(s.hours24.gain) + '</b>';
     let selInner, selCls = 'exp-sel';
-    if (!s.selected) { selInner = (s.selInfo && s.selInfo.custom ? 'Seçilen (' + expDateLabel(s.selInfo.day0) + '): veri yok' : 'Seçilen: veri yok'); selCls += ' zero'; }
+    if (!s.selected) { selInner = expSelNone(s.selInfo); selCls += ' zero'; }
     else {
-      selInner = 'Seçilen (' + (s.selInfo && s.selInfo.custom ? expSelRange(s.selInfo, s.selected.from, s.selected.to) : expRange(s.selected.from, s.selected.to, now)) + '): <b>' + fmtMilyon(s.selected.gain) + '</b>';
+      selInner = 'Seçilen (' + (s.selInfo && s.selInfo.custom ? expSelLabel(s.selInfo, s.selected.from, s.selected.to) : expRange(s.selected.from, s.selected.to, now)) + '): <b>' + fmtMilyon(s.selected.gain) + '</b>';
       if (s.selected.gain <= 0) selCls += ' zero';
     }
     return '<div class="exp-card">' +
@@ -813,10 +847,12 @@ function watchExp(db) {
   box.addEventListener('toggle', () => { try { localStorage.setItem('metin-exp-open', box.open ? '1' : '0'); } catch (e) {} });
   initExpRange();
   db.ref(EXP_PATH).orderByChild('t').startAt(Date.now() - (EXP_HIST_DAYS + 1) * 86400000).on('value', s => {
-    expReadings = Object.values(s.val() || {}).filter(r => r && typeof r.t === 'number' && r.name &&
+    const expVals = s.val() || {};
+    expReadings = Object.values(expVals).filter(r => r && typeof r.t === 'number' && r.name &&
       Number.isFinite(Number(r.exp)) && Number.isFinite(Number(r.level)))
       .map(r => ({ t: r.t, name: String(r.name).slice(0, 20), rank: Number(r.rank) || 0, level: Number(r.level), exp: Number(r.exp) }));
     renderExp();
+    expUpdateMinDate();
   });
   setInterval(renderExp, 60 * 1000);
 }
@@ -1610,7 +1646,7 @@ if (VIEW_BOTH) {
   const frame = document.getElementById('kosFrame');
   document.getElementById('grid').after(document.querySelector('.set')); // Genel'in ayarları Genel bloğunun altında
   frame.hidden = false;
-  frame.src = location.pathname + '?oda=' + roomFor(BASE_ROOM, true) + '&gomulu=1&v=857' + (WATCH ? '&izle=1' : '');
+  frame.src = location.pathname + '?oda=' + roomFor(BASE_ROOM, true) + '&gomulu=1&v=859' + (WATCH ? '&izle=1' : '');
   const MZ = ['mz-strip', 'mz-compact', 'mz-frameless'];
   const sync = () => {
     applyBothScale();
