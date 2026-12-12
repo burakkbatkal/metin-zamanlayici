@@ -82,6 +82,12 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--gold2);outline-
 .exp-box[open]>summary{border-bottom:1px solid var(--bd)}
 .exp-sum{font-family:inherit;font-size:.8rem;font-weight:600;letter-spacing:0;color:var(--mut);margin-left:6px}
 .exp-sum b{color:#7ee2a0}
+.exp-box>summary{display:flex;align-items:baseline;white-space:nowrap;overflow:hidden}
+.exp-sum{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.exp-sum .exp-cur{white-space:nowrap}
+.exp-sum .exp-cur b{color:var(--tx)}
+.exp-sum .exp-pct{color:var(--gold);font-weight:700}
+@media (max-width:520px){.exp-sum{font-size:.7rem}}
 .exp-list{padding:8px 12px 8px;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}
 .exp-card{padding:10px 14px;border:1px solid var(--bd);border-radius:10px;background:linear-gradient(180deg,var(--card2),var(--card));box-shadow:inset 0 1px 0 rgba(255,230,170,.06)}
 .exp-top{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:6px}
@@ -106,6 +112,9 @@ html.mz-strip #expBox,html.mz-frameless #expBox{order:5;flex:1 1 100%;min-width:
 html.mz-strip #expBox .exp-list,html.mz-strip #expBox .exp-aralik,html.mz-frameless #expBox .exp-list,html.mz-frameless #expBox .exp-aralik{display:none!important}
 html.mz-strip #expBox[open]>summary,html.mz-frameless #expBox[open]>summary{border-bottom:none!important}
 html.mz-strip #expBox>summary,html.mz-frameless #expBox>summary{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.exp-sum.exp-nopct .exp-pct{display:none}
+.exp-sum.exp-noupd .exp-upd{display:none}
+.exp-sum.exp-noupd .exp-upd + .exp-sep{display:none}
 .exp-lv{margin-top:8px}
 .exp-lvbar{height:5px;border-radius:3px;background:rgba(255,255,255,.08);overflow:hidden}
 .exp-lvbar i{display:block;height:100%;background:linear-gradient(90deg,#b8862f,var(--gold2));border-radius:3px}
@@ -287,7 +296,7 @@ if(sik)h.add('mz-sik');})();</script>
     <button id="prefBtn" type="button" aria-haspopup="dialog" aria-controls="prefBox" aria-expanded="false" title="Ayarlarım (yalnız bu cihaz)">⚙ Ayarlarım</button>
   </nav>
   <div class="hdr">
-    <h1>Metin Zamanlayıcı <small style="font-size:.8rem;color:var(--mut)">v8.5.13 · Ortak veri</small></h1>
+    <h1>Metin Zamanlayıcı <small style="font-size:.8rem;color:var(--mut)">v8.5.14 · Ortak veri</small></h1>
     <div class="pres">
       <button type="button" id="maintBtn" class="maint-btn">🔧 Bakım</button>
       <button type="button" id="presBtn" class="pres-btn" aria-pressed="false">Oyunda değilim</button>
@@ -908,7 +917,30 @@ function renderExp() {
         : '<div class="lvsub">Mevcut: ' + p.cur + ' milyon</div>') + '</td></tr>').join('') +
     '</tbody></table>';
 
+  // başlık satırı: her karakterin mevcut level-içi EXP'si (tabloyla aynı kaynak)
+  sum.innerHTML = '<span class="exp-upd">' + esc(sum.textContent) + '</span>' + P.map(p => '<span class="exp-sep"> · </span><span class="exp-cur"><b>' + p.name + '</b> ' +
+    p.cur + (p.need ? ' / ' + p.req : '') + ' milyon' + (p.pctTxt ? ' <span class="exp-pct">' + p.pctTxt + '</span>' : '') + '</span>').join('');
+  expSumFit();
 }
+// sığmazsa önce yüzdeyi gizle, sonra yazıyı küçült (en az .62rem); isimler kesilmez
+function expSumFit() {
+  const sum = document.getElementById('expSum');
+  if (!sum) return;
+  sum.style.fontSize = '';
+  sum.classList.remove('exp-nopct', 'exp-noupd');
+  if (!sum.clientWidth || sum.scrollWidth <= sum.clientWidth) return;
+  sum.classList.add('exp-nopct');
+  if (sum.scrollWidth <= sum.clientWidth) return;
+  let fs = parseFloat(getComputedStyle(sum).fontSize), min = 0.62 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+  while (sum.scrollWidth > sum.clientWidth && fs > min) { fs = Math.max(min, fs - 0.5); sum.style.fontSize = fs + 'px'; }
+  if (sum.scrollWidth <= sum.clientWidth) return;
+  // hâlâ sığmıyorsa "son güncelleme" gizlenir, mevcut EXP değerleri kalır
+  sum.classList.add('exp-noupd');
+  sum.style.fontSize = '';
+  fs = parseFloat(getComputedStyle(sum).fontSize);
+  while (sum.scrollWidth > sum.clientWidth && fs > min) { fs = Math.max(min, fs - 0.5); sum.style.fontSize = fs + 'px'; }
+}
+window.addEventListener('resize', () => expSumFit());
 function watchExp(db) {
   const box = document.getElementById('expBox');
   try { if (localStorage.getItem('metin-exp-open') === '1') box.open = true; } catch (e) {}
@@ -1714,7 +1746,7 @@ if (VIEW_BOTH) {
   const frame = document.getElementById('kosFrame');
   document.getElementById('grid').after(document.querySelector('.set')); // Genel'in ayarları Genel bloğunun altında
   frame.hidden = false;
-  frame.src = location.pathname + '?oda=' + roomFor(BASE_ROOM, true) + '&gomulu=1&v=8513' + (WATCH ? '&izle=1' : '');
+  frame.src = location.pathname + '?oda=' + roomFor(BASE_ROOM, true) + '&gomulu=1&v=8514' + (WATCH ? '&izle=1' : '');
   const MZ = ['mz-strip', 'mz-compact', 'mz-frameless'];
   const sync = () => {
     applyBothScale();
