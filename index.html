@@ -237,11 +237,18 @@ html.mz-embed #prefBtn{display:none!important}
 #pSave{background:linear-gradient(180deg,#7a5a22,#4e3814);border-color:var(--gold);color:#fff1c4;font-weight:700}
 .pref-hint{margin:2px 0 0;color:var(--mut);font-size:.7rem}
 @media (max-width:640px){.pref{left:8px;right:8px;bottom:8px;width:auto}}
+/* İzleme modu (?izle=1): yalnız bakılır, ortak veriye yazan tüm denetimler gizlenir */
+html.mz-izle .card .row,html.mz-izle .undo,html.mz-izle #maintBtn,html.mz-izle #presBtn,html.mz-izle #hepsiBtn,html.mz-izle #hepsiUndo,html.mz-izle #rs,
+html.mz-izle .set label:has(#iv),html.mz-izle .set label:has(#ld),html.mz-izle .set label:has(#er){display:none!important}
+html.mz-izle .card input[type=time]{pointer-events:none}
+#izleBadge{display:inline-block;margin:6px 4px 0 0;padding:2px 10px;border:1px solid var(--bd);border-radius:999px;color:var(--mut);font-size:.74rem;letter-spacing:.04em;white-space:nowrap}
+html.mz-both #izleBadge{margin-top:2px}
 </style>
 <script>if(window.mzApp)document.documentElement.classList.add('mz-app');
 (function(){var q=new URLSearchParams(location.search),h=document.documentElement.classList;
 if(q.get('gorunum')==='ikisi'&&!q.get('gomulu'))h.add('mz-both');
 if(q.get('gomulu')==='1'&&window.parent!==window)h.add('mz-embed');
+if(q.get('izle')==='1')h.add('mz-izle');
 var two=h.contains('mz-both')||h.contains('mz-embed'),sik=two;
 if(sik)h.add('mz-sik');})();</script>
 </head>
@@ -254,7 +261,7 @@ if(sik)h.add('mz-sik');})();</script>
     <button id="prefBtn" type="button" aria-haspopup="dialog" aria-controls="prefBox" aria-expanded="false" title="Ayarlarım (yalnız bu cihaz)">⚙ Ayarlarım</button>
   </nav>
   <div class="hdr">
-    <h1>Metin Zamanlayıcı <small style="font-size:.8rem;color:var(--mut)">v8.5.3 · Ortak veri</small></h1>
+    <h1>Metin Zamanlayıcı <small style="font-size:.8rem;color:var(--mut)">v8.5.4 · Ortak veri</small></h1>
     <div class="pres">
       <button type="button" id="maintBtn" class="maint-btn">🔧 Bakım</button>
       <button type="button" id="presBtn" class="pres-btn" aria-pressed="false">Oyunda değilim</button>
@@ -362,6 +369,7 @@ const EMBED = document.documentElement.classList.contains('mz-embed');
 const ROOM_RAW = cleanRoom(new URLSearchParams(location.search).get('oda')) || 'genel'; // parametresiz = Genel
 const ROOM = VIEW_BOTH ? baseOfRoom(ROOM_RAW) : ROOM_RAW;
 const IS_KOS = isKosRoom(ROOM);
+const WATCH = document.documentElement.classList.contains('mz-izle'); // ?izle=1: izleme modu, ortak veriye hiçbir yazma yapılmaz
 // Bu sayfa iki odalı görünümün parçasıysa uyarılar hangi oda olduğunu söyler.
 const ROOM_TAG = VIEW_BOTH ? 'Genel' : EMBED ? 'Kızıl Orman Sonu' : '';
 // Oda verisi (base/log/interval/lead/Bakım) ROOM'da ayrı. Varlık, ziyaret sayacı, oturumlar ve EXP kullanıcıya bağlıdır: ana odada (BASE_ROOM) kalır.
@@ -443,12 +451,13 @@ function applyPrefs(p) {
 const leadMs = () => (prefs.lead != null ? prefs.lead : S.lead) * 1000;
 
 try {
-  const r = localStorage.getItem(LS_KEY);
+  const r = WATCH ? null : localStorage.getItem(LS_KEY);
   if (r) S = Object.assign(S, JSON.parse(r));
   S.log = S.log || {};
 } catch (e) {}
 
 const saveLocal = () => {
+  if (WATCH) return;
   try { localStorage.setItem(LS_KEY, JSON.stringify(S)); } catch (e) {}
 };
 const save = () => { saveLocal(); push(); };
@@ -457,9 +466,10 @@ const save = () => { saveLocal(); push(); };
 (function wireTabs() {
   const g = document.getElementById('tabGenel'), k = document.getElementById('tabKos'), b = document.getElementById('tabIkisi');
   if (!g || !k || !b) return;
-  const href = kos => location.pathname + '?oda=' + roomFor(BASE_ROOM, kos);
+  const iz = WATCH ? '&izle=1' : '';
+  const href = kos => location.pathname + '?oda=' + roomFor(BASE_ROOM, kos) + iz;
   g.href = href(false); k.href = href(true);
-  b.href = location.pathname + '?gorunum=ikisi' + (BASE_ROOM === 'genel' ? '' : '&oda=' + BASE_ROOM);
+  b.href = location.pathname + '?gorunum=ikisi' + (BASE_ROOM === 'genel' ? '' : '&oda=' + BASE_ROOM) + iz;
   const cur = VIEW_BOTH ? b : IS_KOS ? k : g;
   [g, k, b].forEach(a => {
     a.setAttribute('aria-selected', a === cur ? 'true' : 'false');
@@ -553,6 +563,7 @@ function startHeartbeat() {
 function writePresence() {
   const data = { on: true, start: presStart, last: presLast };
   if (appInGame()) { data.ingame = true; data.name = appName() || 'Oyuncu'; }
+  if (WATCH) return;
   if (presRef) return presRef.child(deviceId()).set(data).catch(() => {});
   return fetch(presUrl('rooms/_presence_' + BASE_ROOM + '/' + deviceId()), {
     method: 'PUT', headers: { 'Content-Type': 'application/json' },
@@ -779,6 +790,7 @@ function watchExp(db) {
 function sessionKey(start) { return deviceId() + '_' + start; }
 function writeSession(start, end, beacon) {
   const data = { id: deviceId(), start: start, end: end };
+  if (WATCH) return;
   const path = 'rooms/_sessions_' + BASE_ROOM + '/' + sessionKey(start);
   // sendBeacon yalnızca POST yapar; belirli anahtara POST alt düğüm açar. Kapanışta PUT+keepalive.
   if (sessRef && !beacon) return sessRef.child(sessionKey(start)).set(data).catch(() => {});
@@ -788,6 +800,7 @@ function writeSession(start, end, beacon) {
   }).catch(() => {});
 }
 function deletePresence(beacon) {
+  if (WATCH) return;
   const path = 'rooms/_presence_' + BASE_ROOM + '/' + deviceId();
   if (presRef && !beacon) return presRef.child(deviceId()).remove().catch(() => {});
   return fetch(presUrl(path), { method: 'DELETE', keepalive: true }).catch(() => {});
@@ -877,7 +890,7 @@ function push() {
   });
   if (R.interval !== S.interval) upd.interval = S.interval;
   if (R.lead !== S.lead) upd.lead = S.lead;
-  if (Object.keys(upd).length) roomRef.update(upd).catch(() => toast('Ortak veriye yazılamadı'));
+  if (Object.keys(upd).length) if (!WATCH) roomRef.update(upd).catch(() => toast('Ortak veriye yazılamadı'));
 }
 function applyRemote(v) {
   R = v || {};
@@ -917,7 +930,7 @@ function applyRemote(v) {
       const b = R.base[c];
       if (b != null && b < mt) upd['base/' + c] = null;
     });
-    if (Object.keys(upd).length) roomRef.update(upd).catch(() => {});
+    if (Object.keys(upd).length) if (!WATCH) roomRef.update(upd).catch(() => {});
   }
   saveLocal();
   if (typeof renderMaintUI === 'function') renderMaintUI();
@@ -931,6 +944,12 @@ function startSync() {
     roomRef = db.ref('rooms/' + ROOM);
     if (EMBED) {
       db.ref('.info/connected').on('value', c => { st.textContent = c.val() ? 'bağlı' : 'bağlantı yok, tekrar deneniyor…'; });
+    } else if (WATCH) {
+      watchExp(db);
+      presRef = db.ref('rooms/_presence_' + BASE_ROOM);
+      presRef.on('value', s => { presSnap = s.val(); updatePresCount(presSnap); });
+      setInterval(() => updatePresCount(presSnap), 15000);
+      db.ref('.info/connected').on('value', c => { st.innerHTML = 'Ortak oda: <b>' + ROOM + '</b> &middot; ' + (c.val() ? 'bağlı' : 'bağlantı yok, tekrar deneniyor…') + ' &middot; izleme modu'; });
     } else {
       watchExp(db);
       const STAT = db.ref('rooms/_stat_' + BASE_ROOM), TS = firebase.database.ServerValue.TIMESTAMP;
@@ -1075,6 +1094,7 @@ CH.forEach(c => {
     <details class="lgd"><summary>Kayıtlar</summary><div class="log" id="l${c}"></div></details>`;
   g.appendChild(d);
   document.getElementById('t' + c).addEventListener('change', e => setTime(c, e.target.value));
+  if (WATCH) { const ti = document.getElementById('t' + c); ti.readOnly = true; ti.tabIndex = -1; }
   if (S.base[c] != null) document.getElementById('t' + c).value = hms(new Date(S.base[c]));
 });
 
@@ -1151,7 +1171,7 @@ function doMaintenance() {
     const upd = {};
     CH.forEach(c => { upd['base/' + c] = null; });
     upd['maint/' + t] = { t, by: deviceId() };
-    roomRef.update(upd).catch(() => toast('Ortak veriye yazılamadı'));
+    if (!WATCH) roomRef.update(upd).catch(() => toast('Ortak veriye yazılamadı'));
   }
   renderMaintUI();
   toast('Saatler sıfırlandı. Açılış 08:00, ilk çıkışta bas.');
@@ -1212,7 +1232,7 @@ function purgeLog(c, t, baseVal, touchBase) {
   const upd = {};
   upd['log/' + c + '/' + t] = null;
   if (touchBase) upd['base/' + c] = baseVal != null ? baseVal : null;
-  roomRef.update(upd).catch(() => {});
+  if (!WATCH) roomRef.update(upd).catch(() => {});
 }
 function doUndo(c) {
   const u = undo[c];
@@ -1523,6 +1543,15 @@ document.getElementById('hepsiUndo').addEventListener('click', () => {
   touchPresAct();
   doBulkUndo();
 });
+if (WATCH) {
+  const label = document.createElement('span');
+  label.id = 'izleBadge'; label.textContent = '👁 İzleme modu · yalnız bakılır';
+  const nav = document.getElementById('tabs'); if (nav && !EMBED) nav.after(label);
+  document.addEventListener('click', e => {
+    const t = e.target.closest && e.target.closest('[data-now],[data-ok],[data-undo],[data-clr],[data-lc],[data-use],#hepsiBtn,#hepsiUndo,#maintBtn,#maintYes,#presBtn,#rs');
+    if (t) { e.preventDefault(); e.stopImmediatePropagation(); }
+  }, true);
+}
 renderMaintUI();
 startSync();
 setInterval(tick, 250);
@@ -1548,7 +1577,7 @@ if (VIEW_BOTH) {
   const frame = document.getElementById('kosFrame');
   document.getElementById('grid').after(document.querySelector('.set')); // Genel'in ayarları Genel bloğunun altında
   frame.hidden = false;
-  frame.src = location.pathname + '?oda=' + roomFor(BASE_ROOM, true) + '&gomulu=1&v=853';
+  frame.src = location.pathname + '?oda=' + roomFor(BASE_ROOM, true) + '&gomulu=1&v=854' + (WATCH ? '&izle=1' : '');
   const MZ = ['mz-strip', 'mz-compact', 'mz-frameless'];
   const sync = () => {
     applyBothScale();
