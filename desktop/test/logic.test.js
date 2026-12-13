@@ -135,7 +135,7 @@ test('release workflow publishes latest.yml with the Actions token', () => {
   assert.match(workflow, /latest\.yml/);
   assert.match(workflow, /--publish always/);
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '1.5.7');
+  assert.equal(pkg.version, '1.5.8');
   assert.equal(pkg.build.publish.provider, 'github');
   assert.equal(pkg.build.publish.owner, 'burakkbatkal');
   assert.equal(pkg.build.publish.repo, 'metin-zamanlayici');
@@ -817,7 +817,7 @@ test('1.5.6 panel exit time is larger and higher contrast; size and shortcuts st
   const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8');
   assert.match(html, /width: 236px/);
   assert.match(html, /height: 134px/);
-  assert.match(html, /font-size: 13px/);          // countdown
+  assert.match(html, /font-size: 20px/);          // countdown (1.5.8: 13px -> 20px)
   assert.match(html, /font-size: 11px/);          // exit time
   assert.match(html, /font-weight: 800/);
   assert.match(html, /#fff6d8/);
@@ -836,7 +836,7 @@ test('1.5.6 panel exit time is larger and higher contrast; size and shortcuts st
 // ---- 1.5.7 ----
 test('1.5.7 update check labels and a ready update always open a dialog', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '1.5.7');
+  assert.equal(pkg.version, '1.5.8');
   assert.ok(pkg.scripts && pkg.build && pkg.devDependencies);
   assert.equal(logic.updateMenuLabel({ kind: 'checking' }, '1.5.7'), 'Kontrol ediliyor…');
   assert.equal(logic.updateMenuLabel({ kind: 'uptodate' }, '1.5.7'), 'Güncelsin (1.5.7)');
@@ -933,4 +933,21 @@ test('1.5.7 Genel + Kızıl Orman Sonu: two-room view, two panels, rows kept apa
   const notes = fs.readFileSync(path.join(__dirname, '..', 'release-notes', '1.5.7.md'), 'utf8');
   assert.match(notes, /Genel \+ Kızıl Orman Sonu/);
   assert.match(notes, /görünür/);
+});
+
+// ---- 1.5.8 ----
+test('1.5.8 sıra paneli: no exit time under the cards, bigger countdown, same panel size', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'src', 'panel.html'), 'utf8');
+  assert.match(html, /width: 236px/);
+  assert.match(html, /height: 134px/);
+  assert.doesNotMatch(html, /className = 'at'/);
+  assert.doesNotMatch(html, /el\.append\(tag, rem, at, bar\)/);
+  assert.match(html, /el\.append\(tag, rem, bar\)/);
+  assert.match(html, /\.rem \{[\s\S]*?font-size: 20px/);
+  assert.match(html, /function fitRem\(/);
+  assert.match(html, /id="x"/);
+  assert.match(html, /className = 'bar'/);
+  const notes = fs.readFileSync(path.join(__dirname, '..', 'release-notes', '1.5.8.md'), 'utf8');
+  assert.match(notes, /çıkış saati/);
+  assert.ok(logic.notesForVersion('1.5.8', null).some(line => /çıkış saati/.test(line)));
 });
