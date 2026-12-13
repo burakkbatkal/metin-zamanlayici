@@ -13,7 +13,7 @@
   html, body { margin: 0; background: transparent; overflow: hidden; user-select: none; cursor: default; }
   #panel {
     position: fixed; top: 0; left: 0; width: 236px; height: 134px;
-    padding: 0 5px 4px;
+    padding: 0 2px 4px;
     background: rgba(12, 9, 7, var(--a));
     border: 1px solid rgba(243, 212, 138, 0.4);
     border-radius: 8px;
@@ -46,13 +46,13 @@
   #panel.test-room .handle { background: rgba(243, 193, 74, 0.38); }
   #cards {
     display: grid; grid-template-columns: 1fr 1fr 1fr 1fr;
-    gap: 2px; height: calc(100% - 20px);
+    gap: 1px; height: calc(100% - 20px);
   }
   .card {
     --cc: var(--c1);
     position: relative; min-width: 0; height: 100%;
     display: flex; flex-direction: column; align-items: center;
-    padding: 2px 2px 3px;
+    padding: 2px 0 3px;
     background: linear-gradient(180deg, var(--card2), var(--card));
     border: 1px solid var(--bd);
     border-top: 2px solid var(--cc);
@@ -81,9 +81,9 @@
     font-family: Cinzel, Georgia, serif; font-weight: 700;
     font-variant-numeric: tabular-nums; color: var(--cc);
     text-shadow: 0 0 8px color-mix(in srgb, var(--cc) 40%, transparent);
-    font-size: 13px; letter-spacing: -0.04em; line-height: 1; text-align: center;
+    font-size: 20px; letter-spacing: -0.05em; line-height: 1; text-align: center;
     white-space: nowrap; min-width: 0; max-width: 100%;
-    margin: auto 0 3px;
+    margin: auto 0;
   }
   .at {
     position: relative; z-index: 1;
@@ -162,19 +162,27 @@
       const rem = document.createElement('div');
       rem.className = 'rem';
       rem.textContent = row.rem || '--:--';
-      const at = document.createElement('div');
-      at.className = 'at';
-      at.textContent = empty ? '' : (row.at || '');
       const bar = document.createElement('div');
       bar.className = 'bar';
       const fill = document.createElement('i');
       const pct = empty ? 0 : Math.min(100, Math.max(0, Number(row.fill) || 0));
       fill.style.width = pct + '%';
       bar.appendChild(fill);
-      el.append(tag, rem, at, bar);
+      el.append(tag, rem, bar);
       return el;
     });
     $('cards').replaceChildren(...nodes);
+    $('cards').querySelectorAll('.rem').forEach(fitRem);
+  }
+  // Saatli geri sayım (1:02:10 gibi) karta sığmazsa yalnızca o kartta yazı küçülür.
+  function fitRem(rem) {
+    rem.style.fontSize = '';
+    const card = rem.parentElement;
+    const avail = card.clientWidth - 1;
+    let fs = parseFloat(getComputedStyle(rem).fontSize);
+    const base = fs;
+    while (fs > 12 && rem.scrollWidth > avail) { fs -= 0.5; rem.style.fontSize = fs + 'px'; }
+    if (fs !== base) rem.dataset.fit = String(fs);
   }
   api.onStyle(style => {
     const a = Number(style && style.alpha);

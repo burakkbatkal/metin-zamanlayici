@@ -614,6 +614,9 @@ function downloadStatus(version, progress) {
 
 /** Shown in the launcher's "Yenilikler" box when the release has no notes of its own. */
 const CHANGELOG = {
+  '1.5.8': [
+    'Sıra panelinde kartların altındaki çıkış saati kaldırıldı; geri sayım rakamları büyütüldü (20 px)'
+  ],
   '1.5.7': [
     'Güncelleme denetimi ve indirme bitişi menüde ve pencerede görünür; hazır olunca yeniden başlat penceresi açılır',
     'Yeni "Genel + Kızıl Orman Sonu" görünümü: iki odanın süreleri alt alta; Sıra paneli iki ayrı pencere olarak açılır'
